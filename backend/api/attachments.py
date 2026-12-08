@@ -31,16 +31,19 @@ from starlette.datastructures import FormData, UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.requests import ClientDisconnect
 
+from .audit import record_audit
 from .complaint_policy import (
+    WorkflowClock,
+    advance_revision,
     invalid_field,
     require_complaint,
     require_intake_role,
 )
 from .db import Database
 from .dependencies import Db
-from .errors import NotFound, Unavailable, error_responses
+from .errors import Forbidden, NotFound, Unavailable, error_responses
 from .identity_access import Bearer, Policy, require_session
-from .schemas import Identifier
+from .schemas import Command, Identifier
 
 router = APIRouter(tags=["attachments"], responses=error_responses(
     401, 403, 404, 503,
@@ -50,6 +53,8 @@ _KEY = re.compile(r"[0-9a-f]{32}")
 _MIB = 1024 * 1024
 _FORM_BYTES = 64 * 1024
 _PURPOSE = "complaint_intake"
+COMPLETION_PURPOSE = "completion_evidence"
+Visibility = Literal["private", "complaint"]
 _TYPES = {
     "PNG": ("image/png", {".png"}),
     "JPEG": ("image/jpeg", {".jpeg", ".jpg"}),
@@ -128,20 +133,24 @@ class UploadBatch:
     files: list[StagedFile] = field(default_factory=list)
     promoted: set[str] = field(default_factory=set)
 
-    async def stage(self, form: FormData, *, intake: bool) -> None:
+    async def stage(
+        self, form: FormData, *, intake: bool,
+        purpose: str = _PURPOSE,
+    ) -> None:
         """Validate all file parts and stage bytes before mutation."""
         expected = {"files", "purpose", "payload"} if intake else {
             "files", "purpose",
         }
         uploads = form.getlist("files")
-        purpose = form.getlist("purpose")
+        purposes = form.getlist("purpose")
         if any(name not in expected for name in form):
             raise invalid_field("files")
-        if (uploads or purpose) and purpose != [_PURPOSE]:
+        if (uploads or purposes) and purposes != [purpose]:
             raise invalid_field("purpose")
+        limit = 1 if purpose == COMPLETION_PURPOSE else self.settings.max_files
         if (
             (not intake and not uploads)
-            or len(uploads) > self.settings.max_files
+            or len(uploads) > limit
         ):
             raise invalid_field("files")
         for index, upload in enumerate(uploads):
@@ -201,23 +210,26 @@ class UploadBatch:
 
     async def publish(
         self, connection: AsyncConnection, reference: str, actor_id: str,
+        *, purpose: str = _PURPOSE, visibility: Visibility = "complaint",
     ) -> list[AttachmentView]:
         """Promote durable bytes before adding metadata in the write unit."""
         if not self.files:
             return []
-        existing = await connection.scalar(
-            select(func.count()).select_from(_CATALOG).where(
-                _CATALOG.c.complaint_reference == reference,
-            ),
-        )
-        if existing + len(self.files) > self.settings.max_files:
-            raise invalid_field("files")
+        if purpose == _PURPOSE:
+            existing = await connection.scalar(
+                select(func.count()).select_from(_CATALOG).where(
+                    _CATALOG.c.complaint_reference == reference,
+                    _CATALOG.c.purpose == _PURPOSE,
+                ),
+            )
+            if existing + len(self.files) > self.settings.max_files:
+                raise invalid_field("files")
         created_at = int(time())
         views = []
         for upload in self.files:
             view = AttachmentView(
                 id=upload.id, filename=upload.filename,
-                media_type=upload.media_type, purpose=_PURPOSE,
+                media_type=upload.media_type, purpose=purpose,
                 size_bytes=upload.size_bytes, created_at=created_at,
             )
             self.promoted.add(upload.key)
@@ -228,7 +240,7 @@ class UploadBatch:
             await connection.execute(_CATALOG.insert().values(
                 **view.model_dump(), complaint_reference=reference,
                 uploaded_by=actor_id, file_key=upload.key,
-                visibility="complaint",
+                visibility=visibility,
             ))
             views.append(view)
         return views
@@ -387,13 +399,25 @@ async def list_attachments(
     query = select(_CATALOG).where(
         _CATALOG.c.complaint_reference == reference,
     ).order_by(_CATALOG.c.created_at, _CATALOG.c.id)
-    if actor["role"] != "admin":
-        query = query.where(_CATALOG.c.visibility == "complaint")
     rows = (await connection.execute(query)).mappings().all()
     return await to_thread(lambda: [
         AttachmentView.model_validate(row) for row in rows
-        if _available(root, row)
+        if _can_view(actor, row) and _available(root, row)
     ])
+
+
+def _owns_evidence(actor: RowMapping, row: RowMapping) -> bool:
+    return (
+        actor["role"] == "staff" and actor["id"] == row["uploaded_by"]
+        and row["purpose"] == COMPLETION_PURPOSE
+    )
+
+
+def _can_view(actor: RowMapping, row: RowMapping) -> bool:
+    return (
+        row["visibility"] == "complaint" or actor["role"] == "admin"
+        or _owns_evidence(actor, row)
+    )
 
 
 def _reconcile(
@@ -469,12 +493,14 @@ async def upload_attachments(
     """Add complaint-visible files to a complaint in the caller's scope."""
     async with database.transaction() as connection:
         actor, _ = await require_session(connection, bearer, policy)
+        require_intake_role(actor)
         await require_complaint(connection, actor, id)
     async with upload_batch(request, database, promote) as batch:
         async with multipart(request, batch.settings) as form:
             await batch.stage(form, intake=False)
         async with database.transaction(write=True) as connection:
             actor, _ = await require_session(connection, bearer, policy)
+            require_intake_role(actor)
             await require_complaint(connection, actor, id)
             return await batch.publish(connection, id, actor["id"])
 
@@ -487,7 +513,6 @@ async def download_attachment(
     """Download a visible attachment after rechecking the live session."""
     async with database.transaction() as connection:
         actor, _ = await require_session(connection, bearer, policy)
-        require_intake_role(actor)
         result = await connection.execute(
             select(_CATALOG).where(_CATALOG.c.id == id),
         )
@@ -495,7 +520,7 @@ async def download_attachment(
         if row is None:
             raise NotFound
         await require_complaint(connection, actor, row["complaint_reference"])
-        if row["visibility"] != "complaint" and actor["role"] != "admin":
+        if not _can_view(actor, row):
             raise NotFound
         content = await to_thread(
             _read_private, request.app.state.settings.attachment_root, row,
@@ -507,3 +532,60 @@ async def download_attachment(
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
     })
+
+
+class AttachmentVisibility(Command):
+    """Request an item-specific visibility change at a known revision."""
+
+    expected_revision: Annotated[int, Field(strict=True, ge=0, lt=2**63 - 1)]
+    visibility: Visibility
+
+
+class AttachmentVisibilityView(AttachmentView):
+    """Return the changed item's visibility and complaint revision."""
+
+    visibility: Visibility
+    revision: int
+
+
+@router.patch(
+    "/complaints/{id}/attachments/{attachment_id}/visibility",
+    response_model=AttachmentVisibilityView, responses=error_responses(409),
+)
+async def change_visibility(
+    id: Identifier, attachment_id: Identifier, payload: AttachmentVisibility,
+    database: Db, bearer: Bearer, policy: Policy, clock: WorkflowClock,
+) -> AttachmentVisibilityView:
+    """Change one evidence item's visibility without sharing other records."""
+    async with database.transaction(write=True) as connection:
+        actor, _ = await require_session(connection, bearer, policy)
+        complaint_row = await require_complaint(connection, actor, id)
+        query = _CATALOG.select().where(
+            _CATALOG.c.id == attachment_id,
+            _CATALOG.c.complaint_reference == id,
+            _CATALOG.c.purpose == COMPLETION_PURPOSE,
+        )
+        row = (await connection.execute(query)).mappings().one_or_none()
+        if row is None or not _can_view(actor, row):
+            raise NotFound
+        if actor["role"] != "admin" and not (
+            _owns_evidence(actor, row) and complaint_row["declined_at"] is None
+        ):
+            raise Forbidden
+        revision = await advance_revision(
+            connection, complaint_row, payload.expected_revision,
+            clock(),
+        )
+        await connection.execute(_CATALOG.update().where(
+            _CATALOG.c.id == attachment_id,
+        ).values(visibility=payload.visibility))
+        await record_audit(
+            connection, actor["id"], "attachment.visibility", "attachment",
+            attachment_id, {
+                "complaint_reference": id, "revision": revision,
+                "old": row["visibility"], "new": payload.visibility,
+            },
+        )
+        return AttachmentVisibilityView.model_validate({
+            **row, "visibility": payload.visibility, "revision": revision,
+        })
