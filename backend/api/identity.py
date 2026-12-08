@@ -40,8 +40,10 @@ from .identity_access import (
 )
 from .identity_service import (
     AccountView,
+    ManagedAccountView,
     Role,
     apply_account_update,
+    can_reissue_invitation,
     is_eligible,
     load_account,
     revoke_sessions,
@@ -347,35 +349,35 @@ async def reset_password(
     await _redeem(payload, database, "password_reset", passwords)
 
 
-@accounts.get("", response_model=list[AccountView])
+@accounts.get("", response_model=list[ManagedAccountView])
 async def list_accounts(
     database: Db, bearer: Bearer, policy: Policy,
-) -> list[AccountView]:
+) -> list[ManagedAccountView]:
     """List accounts including invited and deactivated records."""
     async with admin_transaction(database, bearer, policy) as (connection, _):
         rows = await connection.execute(text("""
             SELECT * FROM account_identity ORDER BY name, id
         """))
-        return [AccountView.model_validate(row) for row in rows.mappings()]
+        return [ManagedAccountView.from_row(row) for row in rows.mappings()]
 
 
-@accounts.get("/{account_id}", response_model=AccountView,
+@accounts.get("/{account_id}", response_model=ManagedAccountView,
               responses=error_responses(404))
 async def get_account(
     account_id: Identifier, database: Db, bearer: Bearer, policy: Policy,
-) -> AccountView:
+) -> ManagedAccountView:
     """Read a single managed account."""
     async with admin_transaction(database, bearer, policy) as (connection, _):
-        return AccountView.model_validate(
+        return ManagedAccountView.from_row(
             await load_account(connection, account_id),
         )
 
 
-@accounts.post("", response_model=AccountView, status_code=201,
+@accounts.post("", response_model=ManagedAccountView, status_code=201,
                responses=error_responses(404, 409))
 async def create_account(
     payload: AccountCreate, database: Db, bearer: Bearer, policy: Policy,
-) -> AccountView:
+) -> ManagedAccountView:
     """Create a pending account; only a redeemed link can activate it."""
     async with admin_transaction(database, bearer, policy, write=True) as (
         connection, actor,
@@ -397,22 +399,20 @@ async def create_account(
             await verify_unit(
                 connection, account_id, payload.unit_id, actor, int(time()),
             )
-        account = AccountView.model_validate(
-            await load_account(connection, account_id),
-        )
+        account = await load_account(connection, account_id)
         await record_audit(
             connection, actor, "account.created", "account", account_id,
-            {"after": account.model_dump()},
+            {"after": AccountView.model_validate(account).model_dump()},
         )
-        return account
+        return ManagedAccountView.from_row(account)
 
 
-@accounts.patch("/{account_id}", response_model=AccountView,
+@accounts.patch("/{account_id}", response_model=ManagedAccountView,
                 responses=error_responses(404, 409))
 async def update_account(
     account_id: Identifier, payload: AccountPatch,
     database: Db, bearer: Bearer, policy: Policy,
-) -> AccountView:
+) -> ManagedAccountView:
     """Save changes without transferring another account's access."""
     async with admin_transaction(database, bearer, policy, write=True) as (
         connection, actor,
@@ -435,7 +435,7 @@ async def invite_account(
         connection, actor,
     ):
         account = await load_account(connection, account_id)
-        if account["activated_at"] is not None or not is_eligible(account):
+        if not can_reissue_invitation(account):
             raise Conflict
         if not policy.public_origin:
             raise Unavailable

@@ -9,8 +9,10 @@ interface NavGroup {
 interface WorkspaceProps {
   title: string;
   activeHref: string;
+  focusKey?: string;
   groups: readonly NavGroup[];
   roleLabel: string;
+  onNavigate?(href: string): void;
   actions?: ReactNode;
   children: ReactNode;
 }
@@ -31,26 +33,48 @@ function consumeHeadingDestination() {
 }
 
 export default function Workspace({
-  title, activeHref, groups, roleLabel, actions, children,
+  title, activeHref, focusKey = activeHref, groups, roleLabel, onNavigate, actions, children,
 }: WorkspaceProps) {
   const [dark, setDark] = useState(false);
   const mainId = useId();
   const headingId = useId();
   const main = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const previousHref = useRef(activeHref);
+  const previousHref = useRef(focusKey);
 
   useEffect(() => {
     const documentTransition = consumeHeadingDestination();
-    const routeChanged = previousHref.current !== activeHref;
-    previousHref.current = activeHref;
+    const routeChanged = previousHref.current !== focusKey;
+    previousHref.current = focusKey;
     if (documentTransition || routeChanged) {
       heading.current?.focus();
     }
-  }, [activeHref]);
+  }, [focusKey]);
+
+  function handleNavigation(event: MouseEvent<HTMLDivElement>) {
+    if (!onNavigate || event.defaultPrevented || event.button !== 0 || event.altKey
+      || event.ctrlKey || event.metaKey || event.shiftKey || !(event.target instanceof Element)) {
+      return;
+    }
+    const link = event.target.closest('a');
+    if (!link || !link.href || link.target || link.hasAttribute('download')) {
+      return;
+    }
+    const destination = new URL(link.href);
+    const { origin, pathname, search } = window.location;
+    if (destination.origin !== origin || destination.hash) {
+      return;
+    }
+    event.preventDefault();
+    if (destination.pathname === pathname && destination.search === search) {
+      heading.current?.focus();
+    } else {
+      onNavigate(`${destination.pathname}${destination.search}`);
+    }
+  }
 
   function handleRailNavigation(event: MouseEvent<HTMLAnchorElement>) {
-    if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey
+    if (onNavigate || event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey
       || event.metaKey || event.shiftKey) {
       return;
     }
@@ -77,7 +101,7 @@ export default function Workspace({
   }
 
   return (
-    <div className="workspace" data-theme={dark ? 'dark' : 'light'}>
+    <div className="workspace" data-theme={dark ? 'dark' : 'light'} onClick={handleNavigation}>
       <a className="skip-link" href={`#${mainId}`} onClick={(event) => {
         event.preventDefault();
         main.current?.focus();
