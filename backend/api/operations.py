@@ -38,6 +38,7 @@ _FILES = "attachments"
 _MANIFEST = "manifest.json"
 _REVISIONS_WITHOUT_ATTACHMENTS = {
     "20261208_baseline", "20261208_identity_property",
+    "20261208_complaint_intake",
 }
 _LAYOUT = 1
 
@@ -188,7 +189,7 @@ def _attachment_key(value: object) -> Path:
     return Path(value)
 
 
-def _snapshot_metadata(path: Path) -> tuple[str, set[Path]]:
+def _snapshot_metadata(path: Path) -> tuple[str, dict[Path, int]]:
     with closing(_read_only(path, immutable=True)) as database:
         if database.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
             raise RecoveryError("SQLite integrity check failed.")
@@ -203,11 +204,13 @@ def _snapshot_metadata(path: Path) -> tuple[str, set[Path]]:
             "SELECT type FROM sqlite_master WHERE name = 'attachment'",
         ).fetchone()
         if catalog is None and revision in _REVISIONS_WITHOUT_ATTACHMENTS:
-            return revision, set()
+            return revision, {}
         if catalog != ("table",):
             raise RecoveryError("Unsupported attachment catalog.")
-        keys = database.execute("SELECT file_key FROM attachment")
-        return revision, {_attachment_key(key) for (key,) in keys}
+        entries = database.execute(
+            "SELECT file_key, size_bytes FROM attachment",
+        )
+        return revision, {_attachment_key(key): size for key, size in entries}
 
 
 def _regular_file(root: Path, relative: Path) -> Path:
@@ -276,6 +279,9 @@ def _verify(root: Path, release: str) -> dict[str, str]:
     expected = {Path(_FILES) / path for path in references}
     if {path.relative_to(root) for path in _file_paths(files)} != expected:
         raise RecoveryError("Attachment inventory does not match database.")
+    for key, size in references.items():
+        if _regular_file(files, key).stat().st_size != size:
+            raise RecoveryError("Attachment size does not match catalog.")
     inventory = _hashes(root, expected | {Path(_DATABASE)})
     if manifest.get("sha256") != inventory:
         raise RecoveryError("Recovery checksum mismatch.")

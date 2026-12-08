@@ -21,6 +21,8 @@ from api.main import create_app
 from api.operations import RecoveryError, backup, restore, verify
 from api.settings import Settings
 
+_RECOVERY_KEY = "a" * 32
+
 
 @pytest.fixture
 def anyio_backend() -> str:
@@ -69,7 +71,7 @@ async def test_preview_initializes_isolated_database(tmp_path: Path) -> None:
                 "PRAGMA foreign_keys",
             )
             checks.assertEqual(
-                version.scalar_one(), "20261208_complaint_intake",
+                version.scalar_one(), "20261208_attachments",
             )
             checks.assertEqual(foreign_keys.scalar_one(), 1)
 
@@ -81,9 +83,8 @@ def recovery_source(tmp_path: Path) -> Settings:
         database_path=tmp_path / "resident@example.invalid.sqlite3",
         attachment_root=tmp_path / "private-files",
     )
-    key = "nested/private-record.bin"
     payload = b"private complaint https://example.invalid/?token=secret"
-    attachment = settings.attachment_root / key
+    attachment = settings.attachment_root / _RECOVERY_KEY
     attachment.parent.mkdir(parents=True)
     attachment.write_bytes(payload)
     database = Database(settings.database_path)
@@ -99,10 +100,26 @@ def recovery_source(tmp_path: Path) -> Settings:
         closing(sqlite3.connect(settings.database_path)) as connection,
         connection,
     ):
-        connection.execute(
-            "CREATE TABLE attachment (file_key TEXT NOT NULL);",
-        )
-        connection.execute("INSERT INTO attachment VALUES (?)", (key,))
+        connection.executescript("""
+            INSERT INTO building VALUES ('bld', 'Oak');
+            INSERT INTO block VALUES ('block', 'bld', 'North');
+            INSERT INTO floor VALUES ('floor', 'block', '1');
+            INSERT INTO unit VALUES ('unit', 'floor', '01', 'occupied');
+            INSERT INTO account VALUES ('resident', 'Resident',
+                'resident@example.invalid', 'resident', 'active', 0,
+                'unused', 1);
+            INSERT INTO maintenance_priority
+            VALUES ('priority', 'Normal', 1, 3600);
+            INSERT INTO complaint VALUES ('reference', 'resident', 'resident',
+                'unit', 'Portal', 'Title', 'Description', 'Kitchen',
+                'plumbing', 'Plumbing', 'priority', 'Normal', 3600, 1, 3601,
+                'Submitted');
+        """)
+        connection.execute("""
+            INSERT INTO attachment VALUES ('attachment', 'reference',
+                'resident', ?, 'photo.png', 'image/png', ?,
+                'complaint_intake', 'complaint', 1)
+        """, (_RECOVERY_KEY, len(payload)))
     return settings
 
 
@@ -128,7 +145,7 @@ def test_recovery_restores_database_and_referenced_file(
         restored / "db" / "maintenance.sqlite3",
     )) as database:
         key, = database.execute("SELECT file_key FROM attachment").fetchone()
-    checks.assertEqual(key, "nested/private-record.bin")
+    checks.assertEqual(key, _RECOVERY_KEY)
     checks.assertEqual(
         (restored / "attachments" / key).read_bytes(),
         (recovery_source.attachment_root / key).read_bytes(),
@@ -166,7 +183,7 @@ def test_recovery_refuses_partial_or_corrupt_set(
     """
     archive = tmp_path / "archive"
     target = tmp_path / "replacement"
-    attachment = archive / "attachments" / "nested" / "private-record.bin"
+    attachment = archive / "attachments" / _RECOVERY_KEY
     backup(recovery_source, archive, "synthetic-release")
     if damage == "missing":
         attachment.unlink()
@@ -204,7 +221,7 @@ def test_backup_does_not_publish_missing_source_attachment(
 
     Run ID: fd747de261a14e94a5e568c2571c9697.
     """
-    key = "nested/private-record.bin"
+    key = _RECOVERY_KEY
     (recovery_source.attachment_root / key).unlink()
     archive = tmp_path / "archive"
     with (
@@ -244,7 +261,7 @@ def test_recovery_reader_cannot_create_or_modify_database(
             database.execute("DELETE FROM attachment")
         checks.assertEqual(
             database.execute("SELECT file_key FROM attachment").fetchall(),
-            [("nested/private-record.bin",)],
+            [(_RECOVERY_KEY,)],
         )
 
 

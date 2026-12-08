@@ -22,6 +22,9 @@ server {
     location ~ ^/api(?:/|$) {
         resolver 127.0.0.11 valid=10s ipv6=off;
         set $upstream http://api:8000;
+        client_max_body_size 33m;
+        proxy_http_version 1.1;
+        proxy_request_buffering off;
         proxy_pass $upstream;
     }
 

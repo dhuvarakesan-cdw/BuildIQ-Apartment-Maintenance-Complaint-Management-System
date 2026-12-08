@@ -14,6 +14,7 @@ from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.sql.selectable import TableClause
 
+from .attachments import AttachmentView, UploadBatch, list_attachments
 from .complaint_policy import (
     Channel,
     complaint,
@@ -66,6 +67,7 @@ class SubmissionResult:
     row: RowMapping
     include_actor_ids: bool
     replayed: bool
+    attachments: list[AttachmentView] | None
 
 
 async def _select_option(
@@ -125,9 +127,13 @@ async def _record_submission(
 async def submit_intake(
     database: Database, bearer: HTTPAuthorizationCredentials | None,
     policy: IdentitySettings, payload: IntakeCommand, retry_key: str,
+    batch: UploadBatch,
 ) -> SubmissionResult:
     """Authorize intake, serialize duplicate retries, and commit all writes."""
-    canonical = json.dumps(payload.model_dump(mode="json"), sort_keys=True)
+    intent = payload.model_dump(mode="json")
+    if batch.files:
+        intent["attachments"] = [upload.intent() for upload in batch.files]
+    canonical = json.dumps(intent, sort_keys=True)
     digest = sha256(canonical.encode()).hexdigest()
     async with database.transaction(write=True) as connection:
         actor, _ = await require_session(connection, bearer, policy)
@@ -149,7 +155,13 @@ async def submit_intake(
             row = await _record_submission(
                 connection, actor, subject, payload, retry_key, digest,
             )
+            await batch.publish(connection, row["reference"], actor["id"])
+        attachments = None
+        if batch.files:
+            attachments = await list_attachments(
+                connection, batch.root, actor, row["reference"],
+            )
         return SubmissionResult(
             row, include_actor_ids=actor["role"] == "admin",
-            replayed=existing is not None,
+            replayed=existing is not None, attachments=attachments,
         )

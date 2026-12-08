@@ -3,10 +3,13 @@ aiosqlite>=0.21,<1
 argon2-cffi>=23.1,<26
 fastapi>=0.115,<1
 httpx>=0.28,<1
+pillow>=12,<13
 pydantic[email]>=2.7,<3
 pydantic-settings>=2.7,<3
 pyjwt>=2.10,<3
+python-multipart>=0.0.26,<1
 sqlalchemy[asyncio]>=2.0,<2.1
+starlette>=0.47.2,<2
 uvicorn>=0.34,<1
 
 pytest>=8,<10

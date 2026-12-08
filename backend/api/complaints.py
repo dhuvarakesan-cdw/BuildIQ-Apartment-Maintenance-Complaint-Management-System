@@ -4,14 +4,35 @@ from enum import StrEnum
 from typing import Annotated, Self
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Header, Request, Response
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from fastapi import (
+    APIRouter,
+    Depends,
+    Header,
+    HTTPException,
+    Request,
+    Response,
+)
+from fastapi.exceptions import RequestValidationError
+from pydantic import (
+    BaseModel,
+    Field,
+    StringConstraints,
+    ValidationError,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import select, text
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.sql.selectable import TableClause
 
+from .attachments import (
+    AttachmentView,
+    list_attachments,
+    multipart,
+    read_json,
+    upload_batch,
+)
 from .audit import record_audit
 from .complaint_policy import (
     Channel,
@@ -146,6 +167,7 @@ class ComplaintView(BaseModel):
     status: str
     subject_id: str | None = None
     submitted_by: str | None = None
+    attachments: list[AttachmentView] | None = None
 
 
 class HistoryView(BaseModel):
@@ -158,13 +180,16 @@ class HistoryView(BaseModel):
 
 
 class ComplaintDetail(ComplaintView):
-    """Include the complaint's authorized status history."""
+    """Include the complaint's authorized history and attachments."""
 
     history: list[HistoryView]
+    attachments: list[AttachmentView]
 
 
 def _project(row: RowMapping, *, include_actor_ids: bool) -> ComplaintView:
-    fields = ComplaintView.model_fields.keys() - {"subject_id", "submitted_by"}
+    fields = ComplaintView.model_fields.keys() - {
+        "subject_id", "submitted_by", "attachments",
+    }
     data = {field: row[field] for field in fields}
     if include_actor_ids:
         data.update(
@@ -290,21 +315,63 @@ async def intake_options(
         )
 
 
+def _parse_intake(value: str | bytes) -> IntakeCommand:
+    try:
+        return IntakeCommand.model_validate_json(value)
+    except ValidationError as exc:
+        raise RequestValidationError([
+            {"loc": ("body", *error["loc"]), "type": error["type"]}
+            for error in exc.errors(include_input=False)
+        ]) from exc
+
+
 @router.post(
     "", status_code=201, response_model=ComplaintView,
     response_model_exclude_none=True, responses={
         **error_responses(409),
         200: {"model": ComplaintView, "description": "Authorized retry"},
     },
+    openapi_extra={"requestBody": {"required": True, "content": {
+        "application/json": {"schema": IntakeCommand.model_json_schema()},
+        "multipart/form-data": {"schema": {
+            "type": "object", "required": ["payload"], "properties": {
+                "payload": {"type": "string", "description": "Intake JSON"},
+                "purpose": {"type": "string", "const": "complaint_intake"},
+                "files": {"type": "array", "items": {
+                    "type": "string", "format": "binary",
+                }},
+            },
+        }},
+    }}},
 )
 async def submit_complaint(
-    payload: IntakeCommand, retry_key: _RetryKey, response: Response,
+    request: Request, retry_key: _RetryKey, response: Response,
     database: Db, bearer: Bearer, policy: Policy,
 ) -> ComplaintView:
     """Commit one intake or replay the record tied to this actor and key."""
-    result = await submit_intake(database, bearer, policy, payload, retry_key)
+    async with database.transaction() as connection:
+        actor, _ = await require_session(connection, bearer, policy)
+        require_intake_role(actor)
+    content_type = request.headers.get("content-type", "application/json")
+    media_type = content_type.partition(";")[0].strip().lower()
+    async with upload_batch(request, database) as batch:
+        if media_type == "multipart/form-data":
+            async with multipart(request, batch.settings) as form:
+                commands = form.getlist("payload")
+                if len(commands) != 1 or not isinstance(commands[0], str):
+                    raise invalid_field("payload")
+                payload = _parse_intake(commands[0])
+                await batch.stage(form, intake=True)
+        elif media_type == "application/json":
+            payload = _parse_intake(await read_json(request))
+        else:
+            raise HTTPException(415, "Unsupported intake content type.")
+        result = await submit_intake(
+            database, bearer, policy, payload, retry_key, batch,
+        )
     response.status_code = 200 if result.replayed else 201
-    return _project(result.row, include_actor_ids=result.include_actor_ids)
+    view = _project(result.row, include_actor_ids=result.include_actor_ids)
+    return view.model_copy(update={"attachments": result.attachments})
 
 
 @router.get(
@@ -331,7 +398,8 @@ async def list_complaints(
     responses=error_responses(404),
 )
 async def get_complaint(
-    id: Identifier, database: Db, bearer: Bearer, policy: Policy,
+    id: Identifier, request: Request, database: Db, bearer: Bearer,
+    policy: Policy,
 ) -> ComplaintDetail:
     """Read a scoped complaint and its status history."""
     async with database.transaction() as connection:
@@ -345,9 +413,15 @@ async def get_complaint(
             ORDER BY occurred_at, from_status IS NOT NULL, id
         """), {"reference": id, "admin": include_actor_ids})
         return ComplaintDetail(
-            **_project(row, include_actor_ids=include_actor_ids).model_dump(),
+            **_project(row, include_actor_ids=include_actor_ids).model_dump(
+                exclude={"attachments"},
+            ),
             history=[
                 HistoryView.model_validate(event)
                 for event in timeline.mappings()
             ],
+            attachments=await list_attachments(
+                connection, request.app.state.settings.attachment_root,
+                actor, id,
+            ),
         )
