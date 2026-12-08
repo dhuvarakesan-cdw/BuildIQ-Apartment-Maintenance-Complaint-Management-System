@@ -1,0 +1,183 @@
+{
+  "scenarios": {
+    "FAC-001": [
+      "accounts-admin", "accounts-resident-ellis", "accounts-resident-robin",
+      "cedar-court", "cedar-east", "cedar-west", "cedar-east-floor-2", "cedar-west-floor-2",
+      "cedar-east-unit-204", "cedar-west-unit-204", "occupancy-ellis", "occupancy-robin",
+      "expired-activation", "consumed-activation", "robin-activation-audit"
+    ],
+    "FAC-002": ["accounts-admin", "accounts-staff-morgan"],
+    "FAC-003": [
+      "accounts-admin", "accounts-resident-robin", "occupancy-robin",
+      "cedar-court", "cedar-west", "cedar-west-floor-2", "cedar-west-unit-204",
+      "expired-reset", "consumed-reset", "robin-password-reset-audit", "unknown-recovery-address"
+    ],
+    "FAC-004": [
+      "accounts-admin", "accounts-resident-ellis", "accounts-resident-robin",
+      "cedar-court", "cedar-east", "cedar-west", "cedar-east-floor-2", "cedar-west-floor-2",
+      "cedar-east-unit-204", "cedar-west-unit-204", "occupancy-ellis", "occupancy-robin"
+    ]
+  },
+  "test_setup": {
+    "wall_clock_unix_seconds": 1796724000,
+    "generate_passwords_at_setup_for": [
+      "accounts-admin", "accounts-staff-morgan", "accounts-resident-robin"
+    ]
+  },
+  "building": [
+    { "id": "cedar-court", "name": "Cedar Court" }
+  ],
+  "block": [
+    { "id": "cedar-east", "building_id": "cedar-court", "name": "East" },
+    { "id": "cedar-west", "building_id": "cedar-court", "name": "West" }
+  ],
+  "floor": [
+    { "id": "cedar-east-floor-2", "block_id": "cedar-east", "number": "2" },
+    { "id": "cedar-west-floor-2", "block_id": "cedar-west", "number": "2" }
+  ],
+  "unit": [
+    {
+      "id": "cedar-east-unit-204",
+      "floor_id": "cedar-east-floor-2",
+      "number": "204",
+      "occupancy_state": "occupied"
+    },
+    {
+      "id": "cedar-west-unit-204",
+      "floor_id": "cedar-west-floor-2",
+      "number": "204",
+      "occupancy_state": "occupied"
+    }
+  ],
+  "account": [
+    {
+      "id": "accounts-admin",
+      "name": "Avery Moss",
+      "email": "avery.moss@example.com",
+      "role": "admin",
+      "state": "active",
+      "onboarding_approved": true,
+      "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$rK9J4Ljf7ROBaXyV6ytTPA$d9Cq5Vm48q4jSj/IIuvfHXvJyvZuTMAT/+3DcVohKp8",
+      "activated_at": 1796637600
+    },
+    {
+      "id": "accounts-staff-morgan",
+      "name": "Morgan Reed",
+      "email": "morgan.reed@example.com",
+      "role": "staff",
+      "state": "active",
+      "onboarding_approved": true,
+      "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$rK9J4Ljf7ROBaXyV6ytTPA$d9Cq5Vm48q4jSj/IIuvfHXvJyvZuTMAT/+3DcVohKp8",
+      "activated_at": 1796641200
+    },
+    {
+      "id": "accounts-resident-ellis",
+      "name": "Ellis Park",
+      "email": "ellis.park@example.com",
+      "role": "resident",
+      "state": "invited",
+      "onboarding_approved": false,
+      "password_hash": null,
+      "activated_at": null
+    },
+    {
+      "id": "accounts-resident-robin",
+      "name": "Robin Vale",
+      "email": "robin.vale@example.com",
+      "role": "resident",
+      "state": "active",
+      "onboarding_approved": false,
+      "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$rK9J4Ljf7ROBaXyV6ytTPA$d9Cq5Vm48q4jSj/IIuvfHXvJyvZuTMAT/+3DcVohKp8",
+      "activated_at": 1796644800
+    }
+  ],
+  "resident_occupancy": [
+    {
+      "id": "occupancy-ellis",
+      "account_id": "accounts-resident-ellis",
+      "unit_id": "cedar-east-unit-204",
+      "verified_by": "accounts-admin",
+      "verified_at": 1796637660,
+      "ended_by": null,
+      "ended_at": null
+    },
+    {
+      "id": "occupancy-robin",
+      "account_id": "accounts-resident-robin",
+      "unit_id": "cedar-west-unit-204",
+      "verified_by": "accounts-admin",
+      "verified_at": 1796644740,
+      "ended_by": null,
+      "ended_at": null
+    }
+  ],
+  "account_token": [
+    {
+      "digest": "b2e6d67b9e4ad391eeb6ee3dde2091885d84c278a099927c6c9cdadf50c61bb1",
+      "account_id": "accounts-resident-ellis",
+      "purpose": "activation",
+      "expires_at": 1796723940
+    },
+    {
+      "digest": "c7a140a73ba652bf749048fddcd95b41eb9f1a732ff35f7d2c2d216133b18957",
+      "account_id": "accounts-resident-robin",
+      "purpose": "password_reset",
+      "expires_at": 1796723940
+    }
+  ],
+  "audit_entry": [
+    {
+      "id": "robin-activation-audit",
+      "actor_id": "accounts-resident-robin",
+      "action": "account.activated",
+      "target_type": "account",
+      "target_id": "accounts-resident-robin",
+      "occurred_at": 1796644800,
+      "details": "{\"state\":\"active\"}"
+    },
+    {
+      "id": "robin-password-reset-audit",
+      "actor_id": "accounts-resident-robin",
+      "action": "account.password_reset",
+      "target_type": "account",
+      "target_id": "accounts-resident-robin",
+      "occurred_at": 1796720400,
+      "details": "{\"state\":\"active\"}"
+    }
+  ],
+  "link_cases": [
+    {
+      "id": "expired-activation",
+      "account_id": "accounts-resident-ellis",
+      "purpose": "activation",
+      "state": "expired",
+      "token_input": "accounts-property-expired-activation-fixture"
+    },
+    {
+      "id": "consumed-activation",
+      "account_id": "accounts-resident-robin",
+      "purpose": "activation",
+      "state": "consumed",
+      "token_input": "accounts-property-consumed-activation-fixture",
+      "audit_id": "robin-activation-audit"
+    },
+    {
+      "id": "expired-reset",
+      "account_id": "accounts-resident-robin",
+      "purpose": "password_reset",
+      "state": "expired",
+      "token_input": "accounts-property-expired-password-reset-fixture"
+    },
+    {
+      "id": "consumed-reset",
+      "account_id": "accounts-resident-robin",
+      "purpose": "password_reset",
+      "state": "consumed",
+      "token_input": "accounts-property-consumed-password-reset-fixture",
+      "audit_id": "robin-password-reset-audit"
+    }
+  ],
+  "recovery_requests": [
+    { "id": "unknown-recovery-address", "request": { "email": "unregistered@example.com" } }
+  ]
+}
