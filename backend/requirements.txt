@@ -1,0 +1,11 @@
+alembic>=1.14,<2
+aiosqlite>=0.21,<1
+fastapi>=0.115,<1
+pydantic-settings>=2.7,<3
+sqlalchemy[asyncio]>=2.0,<2.1
+uvicorn>=0.34,<1
+
+httpx>=0.28,<1
+pytest>=8,<10
+pytest-cov>=6,<8
+pytest-json-report>=1.5,<2

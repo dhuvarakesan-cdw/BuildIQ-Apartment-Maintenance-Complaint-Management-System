@@ -1,0 +1,68 @@
+"""Expose the FastAPI entry point and public health endpoint."""
+
+from asyncio import to_thread
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Literal
+
+from fastapi import APIRouter, FastAPI
+from pydantic import BaseModel
+
+from .db import Database
+from .errors import install_error_handlers
+from .settings import Settings
+
+api_v1 = APIRouter(prefix="/api/v1")
+
+
+class HealthResponse(BaseModel):
+    """Report liveness without divulging infrastructure details."""
+
+    status: Literal["ok"] = "ok"
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Build an app with injectable runtime paths and no scheduler."""
+    config = settings if settings is not None else Settings()
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        database = Database(config.database_path)
+        try:
+            await database.initialize()
+            await to_thread(
+                config.attachment_root.mkdir,
+                mode=0o700,
+                parents=True,
+                exist_ok=True,
+            )
+            application.state.database = database
+            application.state.settings = config
+            yield
+        finally:
+            await database.close()
+
+    application = FastAPI(
+        title="Apartment Maintenance & Complaint Management System",
+        lifespan=lifespan,
+        openapi_url="/openapi.json" if config.openapi_enabled else None,
+        redoc_url=None,
+    )
+    install_error_handlers(application)
+    application.include_router(api_v1)
+
+    @application.get(
+        "/api/health",
+        response_model=HealthResponse,
+        status_code=200,
+        summary="Check API liveness",
+        description="Report liveness without disclosing runtime settings.",
+        tags=["system"],
+    )
+    async def health() -> HealthResponse:
+        return HealthResponse()
+
+    return application
+
+
+app = create_app()
