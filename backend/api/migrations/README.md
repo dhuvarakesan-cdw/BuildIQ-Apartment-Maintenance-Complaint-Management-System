@@ -19,6 +19,13 @@ Register feature routers on `api_v1` so their routes live under `/api/v1`.
 | `APP_DATABASE_PATH` | `.local/db/maintenance.sqlite3` |
 | `APP_ATTACHMENT_ROOT` | `.local/attachments` |
 | `APP_OPENAPI_ENABLED` | `false` |
+| `APP_ENVIRONMENT` | `local` |
+| `APP_INTAKE_APPROVED_EMERGENCY_GUIDANCE` | Unset |
+
+Set `APP_ENVIRONMENT=production` in the API process environment for
+production deployments (including the API service environment in a Compose
+deployment override). Startup then requires nonblank, agency-approved text in
+`APP_INTAKE_APPROVED_EMERGENCY_GUIDANCE`. Do not supply placeholder guidance.
 
 Defaults are relative to the repository, not the launch directory. Use
 separate absolute paths on persistent storage for each deployed environment.

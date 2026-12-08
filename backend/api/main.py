@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, FastAPI
 from pydantic import BaseModel
 
-from . import identity, property
+from . import complaints, identity, property
 from .db import Database
 from .email_relay import EmailRelay, RelaySettings
 from .errors import install_error_handlers
@@ -19,6 +19,8 @@ api_v1 = APIRouter(prefix="/api/v1")
 api_v1.include_router(identity.auth)
 api_v1.include_router(identity.accounts)
 api_v1.include_router(property.router)
+api_v1.include_router(complaints.router)
+api_v1.include_router(complaints.maintenance)
 
 
 class HealthResponse(BaseModel):
@@ -30,12 +32,24 @@ class HealthResponse(BaseModel):
 def create_app(
     settings: Settings | None = None,
     *, identity_settings: identity.IdentitySettings | None = None,
+    intake_settings: complaints.IntakeSettings | None = None,
 ) -> FastAPI:
     """Build an app with injectable runtime paths and no scheduler."""
     config = settings if settings is not None else Settings()
+    intake = (
+        intake_settings if intake_settings is not None
+        else complaints.IntakeSettings()
+    )
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        if config.environment == "production" and not (
+            intake.approved_emergency_guidance
+        ):
+            raise RuntimeError(
+                "Set APP_INTAKE_APPROVED_EMERGENCY_GUIDANCE to approved "
+                "emergency instructions before starting in production."
+            )
         database = Database(config.database_path)
         try:
             await database.initialize()
@@ -67,6 +81,7 @@ def create_app(
         else identity.IdentitySettings()
     )
     application.state.email_relay = EmailRelay(RelaySettings())
+    application.state.intake_settings = intake
     install_error_handlers(application)
     application.include_router(api_v1)
 
