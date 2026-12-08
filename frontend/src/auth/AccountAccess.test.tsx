@@ -5,8 +5,14 @@ import { ApiError, requestJson, requestNoContent } from '../api/client';
 
 jest.mock('../api/client', () => ({
   ApiError: class extends Error {
-    constructor(readonly kind: string, message: string, readonly status?: number) {
+    readonly kind: string;
+
+    readonly status?: number;
+
+    constructor(kind: string, message: string, status?: number) {
       super(message);
+      this.kind = kind;
+      this.status = status;
     }
   },
   requestJson: jest.fn(),
