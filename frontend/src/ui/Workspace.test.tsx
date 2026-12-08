@@ -5,6 +5,8 @@ import App from '../App';
 import Workspace from './Workspace';
 import { TextField, ValidationSummary } from './primitives';
 
+jest.mock('../api/client', () => ({}));
+
 const groups = [{ label: 'General', links: [{ label: 'Overview', href: '/' }] }];
 
 /** fd747de261a14e94a5e568c2571c9697 / TASK-002 / AC-002: keyboard access to main and theme. */

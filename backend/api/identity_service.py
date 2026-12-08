@@ -50,6 +50,30 @@ def is_eligible(account: RowMapping) -> bool:
     return bool(account["onboarding_approved"])
 
 
+def can_reissue_invitation(account: RowMapping) -> bool:
+    """Check whether the account can receive a new activation link."""
+    return account["activated_at"] is None and is_eligible(account)
+
+
+class ManagedAccountView(AccountView):
+    """Expose account action availability to administrators."""
+
+    can_reenable: bool
+    can_reissue_invitation: bool
+
+    @classmethod
+    def from_row(cls, account: RowMapping) -> "ManagedAccountView":
+        """Derive action availability from current persisted account state."""
+        return cls.model_validate(dict(account) | {
+            "can_reenable": (
+                account["state"] == "deactivated"
+                and account["activated_at"] is not None
+                and is_eligible(account)
+            ),
+            "can_reissue_invitation": can_reissue_invitation(account),
+        })
+
+
 async def revoke_sessions(
     connection: AsyncConnection, account_id: str, now: int,
 ) -> None:
@@ -100,7 +124,7 @@ async def _retain_admin(
 async def apply_account_update(
     connection: AsyncConnection, actor: str, account_id: str,
     changes: dict[str, str | bool | None],
-) -> AccountView:
+) -> ManagedAccountView:
     """Save account changes and a matching audit in the caller transaction."""
     previous = await load_account(connection, account_id)
     updated = dict(previous) | changes
@@ -162,12 +186,10 @@ async def apply_account_update(
             text("DELETE FROM account_token WHERE account_id = :id"),
             {"id": account_id},
         )
-    account = AccountView.model_validate(
-        await load_account(connection, account_id),
-    )
+    account = await load_account(connection, account_id)
     await record_audit(
         connection, actor, "account.updated", "account", account_id,
         {"before": AccountView.model_validate(previous).model_dump(),
-         "after": account.model_dump()},
+         "after": AccountView.model_validate(account).model_dump()},
     )
-    return account
+    return ManagedAccountView.from_row(account)
