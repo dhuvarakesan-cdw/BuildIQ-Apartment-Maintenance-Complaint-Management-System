@@ -11,10 +11,10 @@ before launching and give container UID/GID `10001:10001` exclusive application
 write access. Do not share those paths with another project. SQLite requires a
 local filesystem with working locks. The scheduler and migration container mount
 only SQLite; web mounts neither store. Application identities are separate from
-backup transport, key administration and recovery operator identities. No JWT or
-relay secrets are required by this scaffold. Add later credentials only to the
-service that uses them, via agency-managed secret injection and external key
-custody. Never include credentials in source, image layers, manifests or logs.
+backup transport, key administration and recovery operator identities. Add JWT
+and relay credentials only to the API service, via agency-managed secret
+injection and external key custody. Never include credentials in source, image
+layers, manifests or logs.
 
 The Compose web port binds to host loopback. Put the approved HTTPS ingress on
 that host, terminate TLS with agency-managed certificates, restrict direct host
@@ -23,6 +23,47 @@ SQLite, attachments, and the API port are not published. Confirm privacy-safe
 logging at ingress as well. Agency operators select and operate at-rest encryption
 for SQLite, attachments, staging areas and backups, separately from key custody.
 Do not put live records on the service before the approvals below.
+
+## Identity bootstrap and relay
+
+- Supply `APP_IDENTITY_SIGNING_KEY` with at least 32 bytes of independently
+  generated secret material. Share it only among API workers in one environment.
+  Health and migrations work without it; sign-in and bootstrap do not. Replacing
+  it invalidates existing bearer tokens; do not reuse retired keys.
+- Supply the HTTPS browser origin as `APP_IDENTITY_PUBLIC_ORIGIN` and the
+  approved HTTPS relay endpoint and bearer credential as `APP_EMAIL_RELAY_URL`
+  and `APP_EMAIL_RELAY_TOKEN`. Inject these settings into the API service via the
+  environment's private deployment configuration. Do not put them in an image
+  or the shared Compose manifest. Local operator shells can use the same settings.
+- After migration, run `python -m api.bootstrap_identity` from `backend/` on a
+  trusted interactive terminal, or run it in an API container with the same
+  private database and signing configuration. It prompts for the first admin's
+  credentials, works only on an empty account table, and records the action in
+  the restricted audit. There is no default account or public bootstrap route.
+- Passwords are 15–128 characters. `APP_IDENTITY_SESSION_SECONDS`,
+  `APP_IDENTITY_ACTIVATION_SECONDS`, and `APP_IDENTITY_RECOVERY_SECONDS` default
+  to 8 hours, 24 hours, and 30 minutes. Configure approved rate limits for
+  sign-in and recovery at ingress before enabling external access, and do not
+  log request bodies, authorization headers, or link tokens.
+- The relay accepts `recipient`, `template` (`activation` or `password_reset`)
+  and `link` as JSON in an HTTPS POST. A 2xx response confirms handoff only.
+  There are no automatic retries; after failure or expiry reissue the invitation
+  as an admin, or repeat recovery for a new link. Reissue supersedes the previous
+  link. The browser reads the token from the URL fragment and submits it in the
+  corresponding API command, not in a URL query. Staging relay verification and
+  agency approval are required before processing real accounts.
+- Set a unit to `occupied` before verifying residents. Set the resident's
+  `unit_id` to another occupied unit to move them, or to null to end their
+  association. These operations invalidate that account's prior sessions and
+  links, never another resident's. End remaining associations before marking a
+  unit vacant or unavailable. For staff and admins, approval is required before
+  inviting them. Activated accounts can be re-enabled only when eligible;
+  changing an email requires a new invitation and successful redemption. The
+  API does not expose staff directory fields to residents.
+- Use the normal admin account and property workflows to enter verified
+  cutover records. The admin-only `GET /api/v1/admin/property/audit` supports
+  `target_id`, `limit`, and `offset` and shows committed changes. Unit list and
+  detail reads include the full hierarchy; detail includes verified residents.
 
 ## Release and migration
 
