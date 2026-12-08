@@ -8,7 +8,7 @@ import type { Account, AdminApi } from '../auth/session';
 import { Notice, Panel, StatusRegion, TextField, ValidationSummary } from '../ui/primitives';
 import {
   assistedChannels, complaintListRoute, complaintsPath, decodeIntakeOptions,
-  isUnconfirmed, submitComplaint,
+  isUnconfirmed, matchesImageFormat, submitComplaint, uploadLimit,
 } from './api';
 import type { IntakePayload, UploadPolicy } from './api';
 
@@ -48,11 +48,6 @@ function Choice({ id, name, value, choices, error, onChange }: {
   );
 }
 
-function uploadLimit(maxBytes: number) {
-  const mib = 1024 ** 2;
-  return maxBytes % mib === 0 ? `${maxBytes / mib} MiB` : `${maxBytes.toLocaleString()} bytes`;
-}
-
 function validateDraft(
   draft: Draft, file: File | null, assisted: boolean, policy: UploadPolicy,
 ): FieldErrors {
@@ -63,12 +58,7 @@ function validateDraft(
     if (!draft[name].trim()) errors[name] = `${fieldLabels[name]} is required.`;
   });
   if (file) {
-    const name = file.name.trim().toLowerCase();
-    const allowed = policy.formats.some(({ extensions, mediaType }) => (
-      extensions.some((extension) => name.endsWith(extension))
-      && (!file.type || file.type === 'application/octet-stream' || file.type === mediaType)
-    ));
-    if (!file.size || !allowed) {
+    if (!file.size || !matchesImageFormat(file, policy)) {
       errors.files = 'Choose a nonempty image in an enabled format or remove the attachment.';
     } else if (file.size > policy.maxBytes) {
       errors.files = `Choose an image no larger than ${uploadLimit(policy.maxBytes)}.`;

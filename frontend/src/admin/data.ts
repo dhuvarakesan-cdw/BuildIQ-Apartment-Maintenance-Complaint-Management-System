@@ -147,7 +147,7 @@ export function requestMessage(error: unknown, conflict: string, fallback: strin
 }
 
 export function useAdminResource<Result>(
-  api: AdminApi, path: `/${string}`, decode: (value: unknown) => Result,
+  api: AdminApi, path: `/${string}` | null, decode: (value: unknown) => Result,
 ) {
   const [result, setResult] = useState<{
     api: AdminApi; path: string; data: Result | null; failed: boolean;
@@ -155,6 +155,7 @@ export function useAdminResource<Result>(
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
+    if (!path) return undefined;
     const controller = new AbortController();
     const { signal } = controller;
     void api.json(path, decode, { signal }).then((data) => {
