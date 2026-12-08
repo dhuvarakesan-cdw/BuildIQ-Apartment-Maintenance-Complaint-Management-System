@@ -30,6 +30,7 @@ from .attachments import (
     AttachmentSettings,
     AttachmentView,
     ImageFormat,
+    Promoter,
     list_attachments,
     multipart,
     read_json,
@@ -362,7 +363,7 @@ def _parse_intake(value: str | bytes) -> IntakeCommand:
 )
 async def submit_complaint(
     request: Request, retry_key: _RetryKey, response: Response,
-    database: Db, bearer: Bearer, policy: Policy,
+    database: Db, bearer: Bearer, policy: Policy, promote: Promoter,
 ) -> ComplaintView:
     """Commit one intake or replay the record tied to this actor and key."""
     async with database.transaction() as connection:
@@ -370,7 +371,7 @@ async def submit_complaint(
         require_intake_role(actor)
     content_type = request.headers.get("content-type", "application/json")
     media_type = content_type.partition(";")[0].strip().lower()
-    async with upload_batch(request, database) as batch:
+    async with upload_batch(request, database, promote) as batch:
         if media_type == "multipart/form-data":
             async with multipart(request, batch.settings) as form:
                 commands = form.getlist("payload")
