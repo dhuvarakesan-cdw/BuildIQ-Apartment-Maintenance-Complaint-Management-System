@@ -1,0 +1,56 @@
+{
+  "scenarios": {
+    "FAC-001": [],
+    "FAC-002": [],
+    "FAC-003": [
+      "foundation-recovery-set",
+      "foundation-recovery-database",
+      "foundation-recovery-file"
+    ]
+  },
+  "scheduler": {
+    "interval_seconds": 1
+  },
+  "recovery_sets": [
+    {
+      "id": "foundation-recovery-set",
+      "manifest_path": "manifest.json",
+      "database_id": "foundation-recovery-database",
+      "file_ids": ["foundation-recovery-file"],
+      "drill_clock": {
+        "newest_recovered_data_at": "2026-12-08T09:59:00+00:00",
+        "simulated_loss_at": "2026-12-08T10:05:00+00:00",
+        "service_ready_at": "2026-12-08T10:07:00+00:00"
+      },
+      "manifest": {
+        "layout": 1,
+        "release": "foundation-test-release",
+        "schema": "20261208_baseline",
+        "snapshot_at": "2026-12-08T10:00:00+00:00",
+        "sha256": {
+          "attachments/foundation/recovery-note.txt": "e2261308d79098e8a0ec46268df925df1f1f8c2d3d4dc8aecedfc1f84b5564be",
+          "maintenance.sqlite3": "160de34d91c9add4a3317e892e7634370fb94019eb720267f84f98be96e7c4a5"
+        }
+      }
+    }
+  ],
+  "database_snapshots": [
+    {
+      "id": "foundation-recovery-database",
+      "path": "maintenance.sqlite3",
+      "encoding": "gzip+base64",
+      "contents": "H4sIAAAAAAAC/+3Xz0vDMBQH8CST3aSCh90ku02GblYQj07pRYo/K3graX3FYJNAlw138D/xj/PuP2FHhbqdvBa+H17Cewl5Ob/H+1h7koWrjPLylO0xztmFlKzRYy1Rr50/NWf/tLt+HFyz4LPeAAAAAAAAADrtTvQHwyE3XmUlKe9V/mrI+jbrXT1EsySSyewyjmR7LkeFLil9o5VMoudE3tzW6ymODzPeH4zH/KPpWJLJdJ4uqZprZ7dKsdl781KOfpPULszWH+vZnAffrA4AAAAAAAAA6L59LibhNDw7CafnaabmVGpLzfz/xeoAAAAAAAAAgI464CIq3MK+KK+dnVSUuyVVqyPrPB37d/8Dgq0h1AAwAAA=",
+      "size_bytes": 12288
+    }
+  ],
+  "files": [
+    {
+      "id": "foundation-recovery-file",
+      "path": "attachments/foundation/recovery-note.txt",
+      "file_key": "foundation/recovery-note.txt",
+      "encoding": "utf-8",
+      "contents": "Synthetic recovery attachment for the foundation drill.\n",
+      "size_bytes": 56
+    }
+  ]
+}
