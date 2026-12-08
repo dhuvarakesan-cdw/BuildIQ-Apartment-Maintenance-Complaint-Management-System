@@ -4,7 +4,7 @@ import os
 import re
 import stat
 from asyncio import to_thread
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from hashlib import sha256
@@ -12,12 +12,12 @@ from io import BytesIO
 from logging import getLogger
 from pathlib import Path
 from time import time
-from typing import Literal
+from typing import Annotated, Literal
 from unicodedata import category, normalize
 from urllib.parse import quote
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from PIL import Image
 from pydantic import BaseModel, Field
@@ -62,6 +62,7 @@ _CATALOG = table("attachment", *(column(name) for name in (
 
 
 ImageFormat = Literal["PNG", "JPEG", "WEBP"]
+FilePromoter = Callable[[Path, str], None]
 
 
 class AttachmentSettings(BaseSettings):
@@ -123,6 +124,7 @@ class UploadBatch:
 
     root: Path
     settings: AttachmentSettings
+    promote: FilePromoter
     files: list[StagedFile] = field(default_factory=list)
     promoted: set[str] = field(default_factory=set)
 
@@ -220,7 +222,7 @@ class UploadBatch:
             )
             self.promoted.add(upload.key)
             try:
-                await to_thread(_promote, self.root, upload.key)
+                await to_thread(self.promote, self.root, upload.key)
             except OSError as exc:
                 raise Unavailable from exc
             await connection.execute(_CATALOG.insert().values(
@@ -261,6 +263,14 @@ def _promote(root: Path, key: str) -> None:
         os.close(descriptor)
 
 
+def get_file_promoter() -> FilePromoter:
+    """Provide the operation that makes a staged file durable."""
+    return _promote
+
+
+Promoter = Annotated[FilePromoter, Depends(get_file_promoter)]
+
+
 def _remove(path: Path) -> None:
     try:
         path.unlink(missing_ok=True)
@@ -270,12 +280,13 @@ def _remove(path: Path) -> None:
 
 @asynccontextmanager
 async def upload_batch(
-    request: Request, database: Database,
+    request: Request, database: Database, promote: FilePromoter,
 ) -> AsyncIterator[UploadBatch]:
     """Clean staging and remove failed promotions after rollback."""
     batch = UploadBatch(
         request.app.state.settings.attachment_root,
         request.app.state.attachment_settings,
+        promote,
     )
     committed = False
     try:
@@ -453,13 +464,13 @@ def _read_private(root: Path, row: RowMapping) -> bytes:
 )
 async def upload_attachments(
     id: Identifier, request: Request, database: Db, bearer: Bearer,
-    policy: Policy,
+    policy: Policy, promote: Promoter,
 ) -> list[AttachmentView]:
     """Add complaint-visible files to a complaint in the caller's scope."""
     async with database.transaction() as connection:
         actor, _ = await require_session(connection, bearer, policy)
         await require_complaint(connection, actor, id)
-    async with upload_batch(request, database) as batch:
+    async with upload_batch(request, database, promote) as batch:
         async with multipart(request, batch.settings) as form:
             await batch.stage(form, intake=False)
         async with database.transaction(write=True) as connection:
