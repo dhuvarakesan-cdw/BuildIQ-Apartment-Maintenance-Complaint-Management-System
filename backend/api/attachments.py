@@ -102,6 +102,7 @@ class AttachmentView(BaseModel):
     size_bytes: int
     purpose: str
     created_at: int
+    can_change_visibility: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -393,7 +394,7 @@ def _available(root: Path, row: RowMapping) -> bool:
 
 async def list_attachments(
     connection: AsyncConnection, root: Path, actor: RowMapping,
-    reference: str,
+    reference: str, *, declined: bool | None = None,
 ) -> list[AttachmentView]:
     """Project usable, visible metadata for an already scoped complaint."""
     query = select(_CATALOG).where(
@@ -401,7 +402,14 @@ async def list_attachments(
     ).order_by(_CATALOG.c.created_at, _CATALOG.c.id)
     rows = (await connection.execute(query)).mappings().all()
     return await to_thread(lambda: [
-        AttachmentView.model_validate(row) for row in rows
+        AttachmentView.model_validate({
+            **row,
+            "can_change_visibility": (
+                _can_change_visibility(actor, row, declined)
+                if declined is not None and actor["role"] != "resident"
+                else None
+            ),
+        }) for row in rows
         if _can_view(actor, row) and _available(root, row)
     ])
 
@@ -410,6 +418,15 @@ def _owns_evidence(actor: RowMapping, row: RowMapping) -> bool:
     return (
         actor["role"] == "staff" and actor["id"] == row["uploaded_by"]
         and row["purpose"] == COMPLETION_PURPOSE
+    )
+
+
+def _can_change_visibility(
+    actor: RowMapping, row: RowMapping, declined: bool,
+) -> bool:
+    return row["purpose"] == COMPLETION_PURPOSE and (
+        actor["role"] == "admin"
+        or (_owns_evidence(actor, row) and not declined)
     )
 
 
@@ -473,7 +490,7 @@ def _read_private(root: Path, row: RowMapping) -> bytes:
 
 @router.post(
     "/complaints/{id}/attachments", status_code=201,
-    response_model=list[AttachmentView],
+    response_model=list[AttachmentView], response_model_exclude_none=True,
     openapi_extra={"requestBody": {"required": True, "content": {
         "multipart/form-data": {"schema": {
             "type": "object", "required": ["purpose", "files"],
@@ -550,7 +567,8 @@ class AttachmentVisibilityView(AttachmentView):
 
 @router.patch(
     "/complaints/{id}/attachments/{attachment_id}/visibility",
-    response_model=AttachmentVisibilityView, responses=error_responses(409),
+    response_model=AttachmentVisibilityView, response_model_exclude_none=True,
+    responses=error_responses(409),
 )
 async def change_visibility(
     id: Identifier, attachment_id: Identifier, payload: AttachmentVisibility,
@@ -568,8 +586,8 @@ async def change_visibility(
         row = (await connection.execute(query)).mappings().one_or_none()
         if row is None or not _can_view(actor, row):
             raise NotFound
-        if actor["role"] != "admin" and not (
-            _owns_evidence(actor, row) and complaint_row["declined_at"] is None
+        if not _can_change_visibility(
+            actor, row, complaint_row["declined_at"] is not None,
         ):
             raise Forbidden
         revision = await advance_revision(

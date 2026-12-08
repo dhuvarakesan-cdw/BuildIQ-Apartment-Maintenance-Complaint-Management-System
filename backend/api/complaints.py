@@ -352,21 +352,36 @@ async def update_configuration(
         return ConfigurationView.model_validate(row)
 
 
+def _upload_policy(request: Request) -> IntakeUploadPolicy:
+    settings: AttachmentSettings = request.app.state.attachment_settings
+    return IntakeUploadPolicy(
+        allowed_formats=settings.allowed_formats,
+        max_file_bytes=settings.max_file_bytes,
+    )
+
+
+@router.get("/completion-upload-policy", response_model=IntakeUploadPolicy)
+async def completion_upload_policy(
+    request: Request, database: Db, bearer: Bearer, policy: Policy,
+) -> IntakeUploadPolicy:
+    """Expose the configured evidence limits to authenticated staff."""
+    async with database.transaction() as connection:
+        actor, _ = await require_session(connection, bearer, policy)
+        require_action_role(Action.RESOLVE, actor["role"])
+        return _upload_policy(request)
+
+
 @router.get("/intake-options", response_model=IntakeOptions)
 async def intake_options(
     request: Request, database: Db, bearer: Bearer, policy: Policy,
     settings: Annotated[IntakeSettings, Depends(_intake_settings)],
 ) -> IntakeOptions:
     """Show active options, upload rules and approved emergency guidance."""
-    attachments: AttachmentSettings = request.app.state.attachment_settings
     async with database.transaction() as connection:
         actor, _ = await require_session(connection, bearer, policy)
         require_intake_role(actor)
         return IntakeOptions(
-            upload_policy=IntakeUploadPolicy(
-                allowed_formats=attachments.allowed_formats,
-                max_file_bytes=attachments.max_file_bytes,
-            ),
+            upload_policy=_upload_policy(request),
             categories=await _read_options(
                 connection, maintenance_category, active_only=True,
             ),
@@ -497,7 +512,7 @@ async def _detail(
                  for event in timeline.mappings()],
         attachments=await list_attachments(
             connection, request.app.state.settings.attachment_root,
-            actor, reference,
+            actor, reference, declined=row["declined_at"] is not None,
         ),
         resolutions=await resolution_history(connection, reference),
         notes=await visible_notes(connection, reference, actor),

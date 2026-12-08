@@ -130,7 +130,8 @@ export default function Workspace({
                   <li key={href}>
                     <a
                       href={href}
-                      aria-current={href === activeHref ? 'page' : undefined}
+                      aria-current={href === activeHref ? (href === focusKey.split('?')[0]
+                        ? 'page' : 'location') : undefined}
                       onClick={handleRailNavigation}
                     >
                       {linkLabel}

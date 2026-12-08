@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import Accounts from './admin/Accounts';
 import MaintenanceConfig from './admin/MaintenanceConfig';
 import Property from './admin/Property';
+import StaffProfiles from './admin/StaffProfiles';
 import AccountAccess, { accessTitles } from './auth/AccountAccess';
 import type { AccessPath } from './auth/AccountAccess';
 import { createAdminApi, roleHome, roleLabels, useSession } from './auth/session';
@@ -11,9 +12,10 @@ import ComplaintQueue from './complaints/ComplaintQueue';
 import Intake from './complaints/Intake';
 import type { IntakeAttempt } from './complaints/Intake';
 import {
-  complaintListRoute, complaintRoute, configurationRoute, createComplaintApi, intakeRoute,
-  isComplaintRoute,
+  assignmentHistoryRoute, complaintListRoute, complaintRoute, configurationRoute, createComplaintApi,
+  intakeRoute, isComplaintRoute, isStaffProfileRoute, overdueRoute, staffRoute, tasksRoute,
 } from './complaints/api';
+import AssignmentHistory from './maintenance/AssignmentHistory';
 import Workspace from './ui/Workspace';
 import { Badge, Card, Modal, Notice, Panel, StatusRegion } from './ui/primitives';
 
@@ -25,6 +27,12 @@ const adminLinks = [
   { label: 'Accounts', href: '/admin/accounts' },
   { label: 'Property & occupancy', href: '/admin/property' },
   { label: 'Categories & priorities', href: configurationRoute },
+  { label: 'Staff profiles', href: staffRoute },
+];
+const staffLinks = [
+  { label: 'My assignments', href: tasksRoute },
+  { label: 'Assignment history', href: assignmentHistoryRoute },
+  { label: 'Overdue work', href: overdueRoute },
 ];
 
 interface Route {
@@ -43,8 +51,10 @@ function isAccessPath(path: string): path is AccessPath {
   return Object.hasOwn(accessTitles, path);
 }
 
-function usesComplaints(role: Role) {
-  return role === 'admin' || role === 'resident';
+function isComplaintPage(path: string, role: Role) {
+  if (role !== 'staff') return isComplaintRoute(path);
+  return staffLinks.some(({ href }) => href === path)
+    || (isComplaintRoute(path) && path !== intakeRoute && path !== complaintListRoute);
 }
 
 function destination(path: string, role?: Role) {
@@ -54,10 +64,10 @@ function destination(path: string, role?: Role) {
   if (isAccessPath(path) && path !== '/sign-in') {
     return path;
   }
-  if (path === roleHome(role) || (usesComplaints(role) && isComplaintRoute(path))) {
+  if (path === roleHome(role) || isComplaintPage(path, role)) {
     return path;
   }
-  if (role === 'admin' && (adminLinks.some(({ href }) => href === path)
+  if (role === 'admin' && (adminLinks.some(({ href }) => href === path) || isStaffProfileRoute(path)
     || /^\/admin\/property\/units\/[\w-]{1,64}$/.test(path))) {
     return path;
   }
@@ -101,6 +111,7 @@ type AdminPageProps = {
 function AdminPage({ path, search, token, onRevoked, clearAccount }: AdminPageProps) {
   const [api] = useState(() => createAdminApi(token, onRevoked));
   if (path === configurationRoute) return <MaintenanceConfig api={api} />;
+  if (isStaffProfileRoute(path)) return <StaffProfiles api={api} id={path.split('/')[3]} />;
   if (path === '/admin/accounts') {
     return <Accounts api={api} accountId={new URLSearchParams(search).get('account')}
       clearAccount={clearAccount} />;
@@ -125,7 +136,12 @@ function ComplaintPage({ path, token, onRevoked, account, onSubmitted }: Complai
   const [api] = useState(() => createComplaintApi(token, onRevoked));
   const [attempt, setAttempt] = useState<IntakeAttempt | null>(null);
   const assisted = account.role === 'admin';
-  if (!isComplaintRoute(path)) return null;
+  if (!isComplaintPage(path, account.role)) return null;
+  if (path === assignmentHistoryRoute) return <AssignmentHistory api={api} />;
+  if (path === tasksRoute || path === overdueRoute) {
+    return <ComplaintQueue key={path} api={api} assisted={false} hasPendingIntake={false}
+      staff overdue={path === overdueRoute} />;
+  }
   if (path === complaintListRoute) {
     return <ComplaintQueue api={api} assisted={assisted} hasPendingIntake={attempt !== null} />;
   }
@@ -134,7 +150,7 @@ function ComplaintPage({ path, token, onRevoked, account, onSubmitted }: Complai
       onAttemptChange={setAttempt} onSubmitted={onSubmitted} />;
   }
   const reference = path.slice(complaintListRoute.length + 1);
-  return <ComplaintDetail key={reference} api={api} reference={reference} assisted={assisted} />;
+  return <ComplaintDetail key={reference} api={api} reference={reference} account={account} />;
 }
 
 export default function App() {
@@ -192,7 +208,7 @@ export default function App() {
     setSuccess(`Complaint submitted. Reference: ${reference}.`);
   }
 
-  const complaintPage = Boolean(account && usesComplaints(account.role) && isComplaintRoute(path));
+  const complaintPage = Boolean(account && isComplaintPage(path, account.role));
   const complaintLabel = account?.role === 'admin' ? 'Complaint queue' : 'Complaint history';
   let title = 'Maintenance workspace';
   let activeHref = path;
@@ -205,13 +221,21 @@ export default function App() {
     if (path === '/admin/accounts') title = 'Accounts';
     if (path === configurationRoute) title = 'Categories & priorities';
     if (complaintPage) {
-      activeHref = complaintListRoute;
-      if (path === complaintListRoute) title = complaintLabel;
+      activeHref = account.role === 'staff' ? tasksRoute : complaintListRoute;
+      const staffPage = staffLinks.find(({ href }) => href === path);
+      if (staffPage) {
+        title = staffPage.label;
+        activeHref = path;
+      } else if (path === complaintListRoute) title = complaintLabel;
       else if (path === intakeRoute) {
         title = account.role === 'admin' ? 'Log assisted complaint' : 'Report an issue';
       } else title = 'Complaint details';
     }
     if (path === '/admin/property') title = 'Property & occupancy';
+    if (isStaffProfileRoute(path)) {
+      title = path === staffRoute ? 'Staff profiles' : 'Staff profile';
+      activeHref = staffRoute;
+    }
     if (path.startsWith('/admin/property/units/')) {
       title = 'Unit details';
       activeHref = '/admin/property';
@@ -221,7 +245,7 @@ export default function App() {
   const groups = account ? [{
     label: 'Workspace',
     links: [{ label: 'Home', href: roleHome(account.role) },
-      ...(usesComplaints(account.role) ? [{ label: complaintLabel, href: complaintListRoute }] : []),
+      ...(account.role === 'staff' ? staffLinks : [{ label: complaintLabel, href: complaintListRoute }]),
       ...(account.role === 'admin' ? adminLinks : [])],
   }] : publicGroups;
 
@@ -263,8 +287,8 @@ export default function App() {
           </Modal>
         </>
       )}
-      {state.phase === 'signed-in' && usesComplaints(state.account.role) && (
-        <ComplaintPage key={state.credential.token} path={path} account={state.account}
+      {state.phase === 'signed-in' && (
+        <ComplaintPage key={`complaints:${state.credential.token}`} path={path} account={state.account}
           token={state.credential.token} onRevoked={revoke} onSubmitted={openSubmitted} />
       )}
       {state.phase === 'signed-in' && !isAccessPath(path) && !complaintPage && (
