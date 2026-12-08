@@ -1,0 +1,155 @@
+# Deployment and Recovery Runbook
+
+## Readiness and isolation
+
+Run one Compose project on one Linux host per deployed environment. Keep local,
+test, staging and production storage, project names, settings, host access and
+service identities separate. Use only synthetic or agency-approved data outside
+production. Set `APP_STORAGE_ROOT` to an absolute private directory on
+agency-managed encrypted storage; create its `db` and `attachments` directories
+before launching and give container UID/GID `10001:10001` exclusive application
+write access. Do not share those paths with another project. SQLite requires a
+local filesystem with working locks. The scheduler and migration container mount
+only SQLite; web mounts neither store. Application identities are separate from
+backup transport, key administration and recovery operator identities. No JWT or
+relay secrets are required by this scaffold. Add later credentials only to the
+service that uses them, via agency-managed secret injection and external key
+custody. Never include credentials in source, image layers, manifests or logs.
+
+The Compose web port binds to host loopback. Put the approved HTTPS ingress on
+that host, terminate TLS with agency-managed certificates, restrict direct host
+access and route only to the web port. The web service proxies `/api` internally;
+SQLite, attachments, and the API port are not published. Confirm privacy-safe
+logging at ingress as well. Agency operators select and operate at-rest encryption
+for SQLite, attachments, staging areas and backups, separately from key custody.
+Do not put live records on the service before the approvals below.
+
+## Release and migration
+
+Use an environment-specific file kept outside the repository for `APP_STORAGE_ROOT`,
+`APP_RELEASE` (immutable release tag), `APP_WEB_PORT`, and
+`APP_SCHEDULER_INTERVAL_SECONDS`. The commands below use an operator shell with
+`PROJECT`, `SETTINGS` and `RELEASE` set to the project name, settings file and the
+same approved release tag, respectively:
+
+```sh
+dc() { docker compose --project-name "$PROJECT" --env-file "$SETTINGS" "$@"; }
+dc build api web
+dc up -d --no-build
+```
+
+Keep one scheduler replica under Compose restart supervision. The migration
+service must finish successfully before the API or scheduler can start. The API
+checks the image schema and runs the existing idempotent bootstrap; the scheduler
+also checks the schema and waits for healthy API startup. FEAT-004 registers jobs
+as asynchronous functions with static numeric IDs in `api.scheduler.JOBS`; use
+bounded, restart-safe and idempotent jobs with durable state, never user-derived
+job labels. No jobs are registered by this release.
+
+For upgrades, close ingress, stop and drain `web`, `scheduler` and `api`, and stop
+every other SQLite or attachment writer. Record and verify a pre-release recovery
+set for any schema or file-layout change. Remove the exited migration container
+(`dc rm -f migrate`) before deploying the coordinated release. Do not start mixed
+image versions against the same state or run migrations while writers are active.
+Confirm migration completion, healthy `/api/health`, signed-out `/`, scheduler
+heartbeat and applicable feature checks before opening ingress. Roll back images
+only if the previous release can use the current schema and file layout. Otherwise
+keep writes paused, assess the changes and data loss since the verified snapshot,
+obtain agency approval, and restore both stores with the compatible release.
+Never use an in-place restore or deploy only one store from a recovery set.
+
+## Snapshot and off-host handoff
+
+Pause all SQLite and attachment writers before capture: close ingress, run
+`dc stop web scheduler api`, confirm no operator scripts, migrations, or other
+writers are active, and keep the pause until local backup completes. The CLI flag
+attests to the pause; it cannot stop or discover external writers. Take the set
+with the deployed release image. `STAGING` is an existing private, encrypted
+directory writable by UID/GID `10001:10001`; `SET_ID` names a fresh child:
+
+```sh
+dc run --rm --no-deps -v "$STAGING:/recovery" api \
+  python -m api.operations backup --writers-stopped --release "$RELEASE" \
+  "/recovery/$SET_ID"
+```
+
+The set holds `maintenance.sqlite3` from the SQLite backup API, `attachments/`
+with only referenced files, and `manifest.json` with the capture time in UTC,
+Alembic revision, layout version, release tag and SHA-256 inventory. Layout 1
+uses `attachment.file_key` for relative private storage keys. The scaffold's
+baseline has no attachment table; any later revision must implement the catalog
+or update the recovery contract before release. The tool checks SQLite integrity
+and foreign keys, reconciles references with the manifest and actual files, and
+refuses missing, modified, incompatible or symlinked data. A failed local capture
+does not publish a set. Restart the writers after capture under the same release
+unless proceeding directly to a coordinated deployment.
+
+Transfer the entire validated set to the approved independent off-host store over
+the approved authenticated, encrypted channel. Follow agency procedures for
+authenticating the release and recovery manifest; hashes detect corruption, not
+tampering by someone who can replace the manifest. Verify a retrieved copy using
+the matching release image and `python -m api.operations verify --release
+<release> <set-dir>`. Mark the set recoverable and advance backup freshness only
+after remote verification. Log handoff outcome and capture time to the approved
+monitoring destination, without paths, names or content. Keep previous valid sets
+under the approved retention and disposal policy. Treat the manifest as restricted
+data; do not log it or copy it into release evidence.
+
+## Replacement-host restore and drill
+
+Provision an isolated replacement Linux host with approved encryption, external
+keys, ingress, service settings and the signed matching image release. Retrieve and
+authenticate the approved recovery set into a private encrypted directory. Mount
+it read-only and verify it with the matching image. Restore into a new child of an
+existing encrypted, private `STATE_PARENT` directory. The operator must have
+exclusive control of both roots; do not restore alongside active writers.
+
+```sh
+IMAGE="$PROJECT-backend:$RELEASE"
+docker run --rm --network none --read-only \
+  --mount "type=bind,src=$STAGING,dst=/recovery,readonly" "$IMAGE" \
+  python -m api.operations verify --release "$RELEASE" "/recovery/$SET_ID"
+docker run --rm --network none --read-only \
+  --mount "type=bind,src=$STAGING,dst=/recovery,readonly" \
+  --mount "type=bind,src=$STATE_PARENT,dst=/state" "$IMAGE" \
+  python -m api.operations restore --release "$RELEASE" \
+  "/recovery/$SET_ID" /state/restored
+```
+
+Restore verifies again, checks the copied byte hashes, then publishes both stores
+together into the fresh root. Set `APP_STORAGE_ROOT` to `$STATE_PARENT/restored`,
+which now contains `db/maintenance.sqlite3` and `attachments/`. Confirm ownership
+and access, start the matching release, and verify migration state, HTTP health,
+scheduler liveness, and a synthetic record/attachment round trip before reopening
+ingress. Also demonstrate rejection of an incomplete set without creating a
+destination. Preserve the previous state and last valid set until sign-off.
+
+Rehearse with synthetic data on a separate replacement host and record UTC capture,
+simulated loss and validated service-ready times. Measure RPO as loss time minus
+the newest recovered data point (reconcile against known source writes); measure
+RTO from declared loss until the restored service passes its checks and can reopen.
+Record gaps, timings, release identity and operator sign-off. Compare against
+agency-approved ARC-OQ-002 thresholds and repeat after changes; no assumed threshold
+or local smoke run counts as a passing host-loss drill.
+
+## Monitoring and release evidence
+
+- Collect structured request latency/outcome/HTTP status, SQLite contention,
+  scheduler tick and job results, and backup/verify/restore results. Correlation
+  IDs are generated server-side; never trust caller-supplied identifiers. Do not
+  export IP addresses, identities, bodies, headers, paths, SQL, exceptions, tokens
+  or links. Keep restricted audit separate from operational telemetry.
+- Monitor external availability, request latency/error rates, SQLite lock events,
+  worker/job freshness and failures, and freshness/failures of the last verified
+  off-host capture. Once alert delivery exists, measure due-to-handoff delay as a
+  duration only, with no record or recipient identifiers. ARC-OQ-004 must approve
+  transport, destination, thresholds, alert routing, retention and ownership.
+- Under ARC-OQ-005, retain build, lint and test results, SBOMs, dependency and
+  secret scan evidence for both applications and images. Block High/Critical
+  findings unless the agency records a signed exception. Pin approved deployment
+  images by digest in release records and verify provenance before use.
+- Obtain ARC-OQ-001 architecture approval and signed agency accessibility,
+  privacy, retention/disposition, hosting, encryption, and recovery evidence
+  under OQ-002/ARC-OQ-002. Obtain agency acceptance of the no-malware-scan model
+  (ARC-OQ-008). Do not process live data or claim release acceptance while required
+  approvals, off-host verification or the replacement-host rehearsal are open.
