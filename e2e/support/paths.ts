@@ -4,3 +4,5 @@ export const e2eRoot = resolve(__dirname, '..');
 export const projectRoot = resolve(e2eRoot, '..');
 export const tmpRoot = resolve(e2eRoot, '.tmp');
 export const workspaceURL = 'http://127.0.0.1:4173';
+export const intakeURL = 'http://127.0.0.1:4174';
+export const intakeApiURL = 'http://127.0.0.1:4183';
