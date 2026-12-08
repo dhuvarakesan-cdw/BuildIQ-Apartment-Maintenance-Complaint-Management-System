@@ -1,7 +1,7 @@
 """Configure application storage and API documentation from the environment."""
 
 from pathlib import Path
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     database_path: Path = _LOCAL_ROOT / "db" / "maintenance.sqlite3"
     attachment_root: Path = _LOCAL_ROOT / "attachments"
     openapi_enabled: bool = False
+    environment: Literal["local", "test", "staging", "production"] = "local"
 
     @field_validator("database_path", "attachment_root")
     @classmethod

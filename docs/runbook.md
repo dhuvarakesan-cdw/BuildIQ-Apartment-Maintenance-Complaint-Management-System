@@ -24,6 +24,45 @@ logging at ingress as well. Agency operators select and operate at-rest encrypti
 for SQLite, attachments, staging areas and backups, separately from key custody.
 Do not put live records on the service before the approvals below.
 
+## Private complaint attachments
+
+- `POST /api/v1/complaints` still accepts the JSON intake command. For an
+  intake with attachments, send `multipart/form-data` with the same command
+  encoded as JSON in the `payload` text part, `purpose=complaint_intake`, and
+  one `files` part per file. A rejected part returns a field error (the index
+  in `body.files` is zero-based). No complaint, attachment, or retry record is
+  committed on rejection; correct or remove the rejected file and resubmit.
+- Retain the `Idempotency-Key` across uncertain intake retries. To replay a
+  committed submission, send the same normalized command and ordered file
+  intent: purpose, normalized filenames, detected types, and exact bytes.
+  Changed, reordered, or omitted files return `409` for a committed key. Use
+  a new key only for a distinct submission. Successful replay returns `200`
+  with the original reference and currently available authorized metadata.
+- `POST /api/v1/complaints/{id}/attachments` takes the same `purpose` and
+  `files` parts without `payload`. It is not idempotent: after an uncertain
+  response, refresh complaint detail before adding files again. Download via
+  `GET /api/v1/attachments/{id}` with a live bearer session; metadata and
+  downloads are scoped to the complaint and attachment visibility. Downloads
+  are not displayed inline. Staff evidence upload and sharing are not enabled.
+- Local, test, and staging defaults are provisional: JPEG, PNG, and WebP only
+  (no PDF), 5 MiB per file, and four files per complaint. Set
+  `APP_ATTACHMENTS_ALLOWED_FORMATS` as a JSON array,
+  `APP_ATTACHMENTS_MAX_FILE_BYTES`, and `APP_ATTACHMENTS_MAX_FILES` as approved.
+  The API caps file payload per request at 32 MiB plus multipart overhead;
+  configure ingress body, timeout, and concurrency limits accordingly.
+  Decoding is not malware detection. In production set `APP_ENVIRONMENT` to
+  `production` and explicitly supply these limits and
+  `APP_ATTACHMENTS_ORPHAN_GRACE_SECONDS`. Set
+  `APP_ATTACHMENTS_NO_SCAN_APPROVED=true` only after agency authorization
+  under ARC-OQ-008. Do not deploy this design if scanning is required.
+- On API startup, reconciliation removes only service-named unreferenced files
+  and stages older than the configured grace period (24 hours locally).
+  Missing, truncated, and nonregular catalog files are hidden from metadata
+  and downloads. The catalog is retained for recovery and the API logs only an
+  aggregate count. If the count is nonzero, pause writers and investigate or
+  restore bytes from a verified set; do not delete catalog rows to make
+  backups pass. Restore the catalog and its volume together on rollback.
+
 ## Identity bootstrap and relay
 
 - Supply `APP_IDENTITY_SIGNING_KEY` with at least 32 bytes of independently
@@ -117,10 +156,10 @@ dc run --rm --no-deps -v "$STAGING:/recovery" api \
 The set holds `maintenance.sqlite3` from the SQLite backup API, `attachments/`
 with only referenced files, and `manifest.json` with the capture time in UTC,
 Alembic revision, layout version, release tag and SHA-256 inventory. Layout 1
-uses `attachment.file_key` for relative private storage keys. The scaffold's
-baseline has no attachment table; any later revision must implement the catalog
-or update the recovery contract before release. The tool checks SQLite integrity
-and foreign keys, reconciles references with the manifest and actual files, and
+uses `attachment.file_key` for relative private storage keys. The attachment
+catalog stores opaque keys; unreferenced staging files are excluded from backups.
+The tool checks SQLite integrity and foreign keys, reconciles references with
+the manifest and actual files, and
 refuses missing, modified, incompatible or symlinked data. A failed local capture
 does not publish a set. Restart the writers after capture under the same release
 unless proceeding directly to a coordinated deployment.
