@@ -14,6 +14,7 @@ interface WorkspaceProps {
   roleLabel: string;
   onNavigate?(href: string): void;
   actions?: ReactNode;
+  announcement?: string;
   children: ReactNode;
 }
 
@@ -33,7 +34,7 @@ function consumeHeadingDestination() {
 }
 
 export default function Workspace({
-  title, activeHref, focusKey = activeHref, groups, roleLabel, onNavigate, actions, children,
+  title, activeHref, focusKey = activeHref, groups, roleLabel, onNavigate, actions, announcement, children,
 }: WorkspaceProps) {
   const [dark, setDark] = useState(false);
   const mainId = useId();
@@ -167,6 +168,11 @@ export default function Workspace({
         </header>
         <main className="main-content" id={mainId} ref={main} tabIndex={-1} aria-labelledby={headingId}>
           <h1 id={headingId} ref={heading} tabIndex={-1}>{title}</h1>
+          {announcement !== undefined && (
+            <div role="status" aria-atomic="true">
+              {announcement && <p className="notice" data-tone="success">{announcement}</p>}
+            </div>
+          )}
           {children}
         </main>
       </div>

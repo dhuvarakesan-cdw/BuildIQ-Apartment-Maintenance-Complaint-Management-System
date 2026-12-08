@@ -18,6 +18,7 @@ from .attachments import AttachmentView, UploadBatch, list_attachments
 from .complaint_policy import (
     Channel,
     complaint,
+    complaint_history,
     invalid_field,
     require_complaint,
     require_intake_role,
@@ -40,10 +41,7 @@ _SUBMITTED = "Submitted"
 _RETRY = table("complaint_retry", *(column(field) for field in (
     "actor_id", "retry_key", "request_digest", "complaint_reference",
 )))
-_HISTORY = table("complaint_history", *(column(field) for field in (
-    "id", "complaint_reference", "actor_id", "from_status", "to_status",
-    "occurred_at",
-)))
+
 
 
 class IntakeCommand(Command):
@@ -105,10 +103,12 @@ async def _record_submission(
         submitted_at=submitted_at, due_at=submitted_at + target,
         status=_SUBMITTED,
     )
-    statement = complaint.insert().values(**values).returning(*complaint.c)
+    statement = complaint.insert().values(**values).returning(
+        *complaint.c, complaint.c.submitted_at.label("updated_at"),
+    )
     row = (await connection.execute(statement)).mappings().one()
     history_id = uuid4().hex
-    await connection.execute(_HISTORY.insert().values(
+    await connection.execute(complaint_history.insert().values(
         id=history_id, complaint_reference=reference, actor_id=actor["id"],
         to_status=_SUBMITTED, occurred_at=submitted_at,
     ))

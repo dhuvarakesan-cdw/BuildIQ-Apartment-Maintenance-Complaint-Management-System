@@ -3,7 +3,7 @@
 from typing import Literal
 
 from fastapi.exceptions import RequestValidationError
-from sqlalchemy import column, select, table
+from sqlalchemy import column, func, select, table
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.sql import Select
@@ -17,6 +17,10 @@ complaint = table("complaint", *(column(field) for field in (
     "reference", "subject_id", "submitted_by", "unit_id", "channel", "title",
     "description", "location", "category_id", "category_name", "priority_id",
     "priority_name", "target_seconds", "submitted_at", "due_at", "status",
+)))
+complaint_history = table("complaint_history", *(column(field) for field in (
+    "id", "complaint_reference", "actor_id", "from_status", "to_status",
+    "occurred_at",
 )))
 
 
@@ -64,7 +68,11 @@ async def resolve_intake_subject(
 
 def scoped_complaints(actor: RowMapping) -> Select:
     """Build a complaint query restricted to records the actor can read."""
-    query = select(complaint)
+    latest_event = select(func.max(complaint_history.c.occurred_at)).where(
+        complaint_history.c.complaint_reference == complaint.c.reference,
+    ).scalar_subquery()
+    updated_at = func.coalesce(latest_event, complaint.c.submitted_at)
+    query = select(complaint, updated_at.label("updated_at"))
     if actor["role"] == "resident":
         return query.where(complaint.c.subject_id == actor["id"])
     if actor["role"] == "admin":
