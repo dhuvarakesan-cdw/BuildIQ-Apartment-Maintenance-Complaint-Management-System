@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import App from '../App';
@@ -12,7 +12,7 @@ const groups = [{ label: 'General', links: [{ label: 'Overview', href: '/' }] }]
 /** fd747de261a14e94a5e568c2571c9697 / TASK-002 / AC-002: keyboard access to main and theme. */
 test('exposes signed-out status, active navigation, skip focus, and a keyboard theme toggle', async () => {
   const user = userEvent.setup();
-  render(<App />);
+  await act(async () => { render(<App />); });
 
   const skipLink = screen.getByRole('link', { name: 'Skip to main content' });
   const overview = screen.getByRole('link', { name: 'Overview' });
@@ -130,8 +130,8 @@ test('focuses a newly mounted destination once after keyboard navigation', async
 /** fd747de261a14e94a5e568c2571c9697 / TASK-002 / AC-002: modal dismissal restores opener focus. */
 test('focuses Cancel when the dialog opens and restores the opener on dismissal', async () => {
   const user = userEvent.setup();
-  const { container } = render(<App />);
-  const dialog = container.querySelector('dialog')!;
+  await act(async () => { render(<App />); });
+  const dialog = document.querySelector('dialog')!;
   Object.defineProperties(dialog, {
     showModal: { value: () => dialog.setAttribute('open', '') },
     close: { value: () => dialog.removeAttribute('open') },
