@@ -424,6 +424,7 @@ def _parse_intake(value: str | bytes) -> IntakeCommand:
 async def submit_complaint(
     request: Request, retry_key: _RetryKey, response: Response,
     database: Db, bearer: Bearer, policy: Policy, promote: Promoter,
+    clock: WorkflowClock,
 ) -> ComplaintView:
     """Commit one intake or replay the record tied to this actor and key."""
     async with database.transaction() as connection:
@@ -444,7 +445,7 @@ async def submit_complaint(
         else:
             raise HTTPException(415, "Unsupported intake content type.")
         result = await submit_intake(
-            database, bearer, policy, payload, retry_key, batch,
+            database, bearer, policy, payload, retry_key, batch, clock,
         )
     response.status_code = 200 if result.replayed else 201
     view = _project(result.row, include_actor_ids=result.include_actor_ids)

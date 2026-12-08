@@ -1,9 +1,9 @@
 """Commit complaint intake and replay committed submissions atomically."""
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
-from time import time
 from typing import Annotated
 from uuid import uuid4
 
@@ -84,6 +84,7 @@ async def _select_option(
 async def _record_submission(
     connection: AsyncConnection, actor: RowMapping, subject: RowMapping,
     payload: IntakeCommand, retry_key: str, digest: str,
+    clock: Callable[[], int],
 ) -> RowMapping:
     category = await _select_option(
         connection, maintenance_category, payload.category_id, "category_id",
@@ -92,7 +93,7 @@ async def _record_submission(
         connection, maintenance_priority, payload.priority_id, "priority_id",
     )
     reference = f"CMP-{uuid4().hex}"
-    submitted_at = int(time())
+    submitted_at = clock()
     target = priority["target_seconds"]
     values = payload.model_dump(exclude={"subject_id"})
     values.update(
@@ -127,7 +128,7 @@ async def _record_submission(
 async def submit_intake(
     database: Database, bearer: HTTPAuthorizationCredentials | None,
     policy: IdentitySettings, payload: IntakeCommand, retry_key: str,
-    batch: UploadBatch,
+    batch: UploadBatch, clock: Callable[[], int],
 ) -> SubmissionResult:
     """Authorize intake, serialize duplicate retries, and commit all writes."""
     intent = payload.model_dump(mode="json")
@@ -154,6 +155,7 @@ async def submit_intake(
         else:
             row = await _record_submission(
                 connection, actor, subject, payload, retry_key, digest,
+                clock,
             )
             await batch.publish(connection, row["reference"], actor["id"])
         attachments = None
