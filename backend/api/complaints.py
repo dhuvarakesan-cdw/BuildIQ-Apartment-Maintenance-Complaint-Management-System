@@ -27,7 +27,9 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.sql.selectable import TableClause
 
 from .attachments import (
+    AttachmentSettings,
     AttachmentView,
+    ImageFormat,
     list_attachments,
     multipart,
     read_json,
@@ -137,11 +139,19 @@ class ConfigurationPatch(Command):
         return self
 
 
+class IntakeUploadPolicy(BaseModel):
+    """Describe the enabled image formats and per-file byte limit."""
+
+    allowed_formats: tuple[ImageFormat, ...]
+    max_file_bytes: int
+
+
 class IntakeOptions(BaseModel):
     """List selectable options and distinguish intake from dispatch."""
 
     categories: list[ConfigurationView]
     priorities: list[ConfigurationView]
+    upload_policy: IntakeUploadPolicy
     emergency_guidance: str | None
     emergency_notice: str = (
         "Complaint intake does not request emergency response."
@@ -163,6 +173,7 @@ class ComplaintView(BaseModel):
     priority_name: str
     target_seconds: int
     submitted_at: int
+    updated_at: int
     due_at: int
     status: str
     subject_id: str | None = None
@@ -297,14 +308,19 @@ async def update_configuration(
 
 @router.get("/intake-options", response_model=IntakeOptions)
 async def intake_options(
-    database: Db, bearer: Bearer, policy: Policy,
+    request: Request, database: Db, bearer: Bearer, policy: Policy,
     settings: Annotated[IntakeSettings, Depends(_intake_settings)],
 ) -> IntakeOptions:
-    """Show active options and any approved emergency instructions."""
+    """Show active options, upload rules and approved emergency guidance."""
+    attachments: AttachmentSettings = request.app.state.attachment_settings
     async with database.transaction() as connection:
         actor, _ = await require_session(connection, bearer, policy)
         require_intake_role(actor)
         return IntakeOptions(
+            upload_policy=IntakeUploadPolicy(
+                allowed_formats=attachments.allowed_formats,
+                max_file_bytes=attachments.max_file_bytes,
+            ),
             categories=await _read_options(
                 connection, maintenance_category, active_only=True,
             ),

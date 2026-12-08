@@ -161,7 +161,8 @@ export function useSession() {
               return previous;
             }
             if (previous.phase === 'signed-in' && previous.account.id === account.id
-              && previous.account.name === account.name && previous.account.role === account.role) {
+              && previous.account.name === account.name && previous.account.role === account.role
+              && previous.account.unit_id === account.unit_id) {
               return previous;
             }
             return { phase: 'signed-in', credential, account };

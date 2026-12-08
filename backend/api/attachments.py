@@ -61,6 +61,9 @@ _CATALOG = table("attachment", *(column(name) for name in (
 )))
 
 
+ImageFormat = Literal["PNG", "JPEG", "WEBP"]
+
+
 class AttachmentSettings(BaseSettings):
     """Configure bounded image uploads; require production approval."""
 
@@ -71,7 +74,7 @@ class AttachmentSettings(BaseSettings):
     no_scan_approved: bool = False
     max_file_bytes: int = Field(default=5 * _MIB, gt=0, le=16 * _MIB)
     max_files: int = Field(default=4, ge=1, le=8)
-    allowed_formats: tuple[Literal["PNG", "JPEG", "WEBP"], ...] = (
+    allowed_formats: tuple[ImageFormat, ...] = (
         "PNG", "JPEG", "WEBP",
     )
     orphan_grace_seconds: int = Field(default=86_400, ge=3600)

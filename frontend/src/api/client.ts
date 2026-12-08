@@ -24,7 +24,9 @@ export class ApiError extends Error {
 }
 
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
-type JsonOptions = Omit<RequestInit, 'body' | 'cache' | 'redirect'> & { json?: JsonValue };
+type JsonOptions = Omit<RequestInit, 'body' | 'cache' | 'redirect'> & (
+  { json?: JsonValue; form?: never } | { form: FormData; json?: never }
+);
 type JsonDecoder<Result> = (content: unknown) => Result;
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
@@ -76,15 +78,15 @@ async function mapHttpError(response: Response): Promise<ApiError> {
 
 async function request(
   path: `/${string}`,
-  { json, headers: extraHeaders, ...options }: JsonOptions = {},
+  { json, form, headers: extraHeaders, ...options }: JsonOptions = {},
 ): Promise<Response> {
   if (path.startsWith('//') || path.includes('\\')) {
     throw new TypeError('Use a path relative to the configured API base.');
   }
 
   const headers = new Headers(extraHeaders);
-  headers.set('Accept', 'application/json');
-  let body: string | undefined;
+  if (!headers.has('Accept')) headers.set('Accept', 'application/json');
+  let body: string | FormData | undefined = form;
   if (json !== undefined) {
     headers.set('Content-Type', 'application/json');
     body = JSON.stringify(json);
@@ -133,5 +135,14 @@ export async function requestNoContent(path: `/${string}`, options?: JsonOptions
   const { status } = await request(path, options);
   if (status !== 204 && status !== 205) {
     throw new ApiError('response', 'The service returned an unexpected response.', status);
+  }
+}
+
+export async function requestBlob(path: `/${string}`, options?: JsonOptions): Promise<Blob> {
+  const response = await request(path, options);
+  try {
+    return await response.blob();
+  } catch {
+    throw new ApiError('response', 'The download could not be completed.', response.status);
   }
 }
