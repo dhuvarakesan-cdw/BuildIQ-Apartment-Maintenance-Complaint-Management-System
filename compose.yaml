@@ -1,0 +1,80 @@
+x-database-mount: &database-mount
+  type: bind
+  source: ${APP_STORAGE_ROOT:?set APP_STORAGE_ROOT}/db
+  target: /state/db
+  bind:
+    create_host_path: false
+
+x-backend: &backend
+  image: ${COMPOSE_PROJECT_NAME}-backend:${APP_RELEASE:?set APP_RELEASE}
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  environment: &backend-settings
+    APP_DATABASE_PATH: /state/db/maintenance.sqlite3
+    APP_ATTACHMENT_ROOT: /state/attachments
+    APP_OPENAPI_ENABLED: "false"
+
+services:
+  migrate:
+    <<: *backend
+    command: [python, -m, api.operations, migrate]
+    volumes: [*database-mount]
+
+  api:
+    <<: *backend
+    build: ./backend
+    environment:
+      <<: *backend-settings
+      APP_API_BIND_HOST: 0.0.0.0
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    volumes:
+      - *database-mount
+      - type: bind
+        source: ${APP_STORAGE_ROOT:?set APP_STORAGE_ROOT}/attachments
+        target: /state/attachments
+        bind:
+          create_host_path: false
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import http.client;
+          connection = http.client.HTTPConnection('127.0.0.1', 8000, timeout=2);
+          connection.request('GET', '/api/health');
+          raise SystemExit(connection.getresponse().status != 200)
+      interval: 30s
+      timeout: 3s
+      start_period: 15s
+      retries: 3
+
+  scheduler:
+    <<: *backend
+    command: [python, -m, api.scheduler]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 60s
+    volumes: [*database-mount]
+    environment:
+      <<: *backend-settings
+      APP_SCHEDULER_INTERVAL_SECONDS: ${APP_SCHEDULER_INTERVAL_SECONDS:?set scheduler interval}
+
+  web:
+    image: ${COMPOSE_PROJECT_NAME}-web:${APP_RELEASE:?set APP_RELEASE}
+    build: ./frontend
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${APP_WEB_PORT:?set APP_WEB_PORT}:8080"
