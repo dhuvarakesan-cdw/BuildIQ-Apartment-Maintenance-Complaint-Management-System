@@ -1,0 +1,24 @@
+import { defineConfig, devices } from '@playwright/test';
+import { workspaceURL } from './support/paths';
+
+export default defineConfig({
+  testDir: './tests',
+  workers: 1,
+  fullyParallel: false,
+  retries: 0,
+  use: {
+    baseURL: workspaceURL,
+    headless: true,
+    trace: 'on',
+    screenshot: 'on',
+    video: 'on',
+  },
+  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  webServer: [{
+    command: 'bash ../e2e/support/frontend-deps.sh && npm run dev -- --config ../e2e/support/compact.vite.mts --host 127.0.0.1 --port 4173 --strictPort',
+    cwd: '../frontend',
+    url: workspaceURL,
+    reuseExistingServer: false,
+    timeout: 180000,
+  }],
+});

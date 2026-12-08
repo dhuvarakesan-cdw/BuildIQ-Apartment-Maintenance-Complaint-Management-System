@@ -1,0 +1,151 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
+
+interface NavGroup {
+  label: string;
+  links: readonly { label: string; href: string }[];
+}
+
+interface WorkspaceProps {
+  title: string;
+  activeHref: string;
+  groups: readonly NavGroup[];
+  roleLabel: string;
+  actions?: ReactNode;
+  children: ReactNode;
+}
+
+const navigationKey = 'workspace:heading-destination';
+
+function consumeHeadingDestination() {
+  try {
+    const destination = window.sessionStorage.getItem(navigationKey);
+    if (!destination) {
+      return false;
+    }
+    window.sessionStorage.removeItem(navigationKey);
+    return destination === window.location.href;
+  } catch {
+    return false;
+  }
+}
+
+export default function Workspace({
+  title, activeHref, groups, roleLabel, actions, children,
+}: WorkspaceProps) {
+  const [dark, setDark] = useState(false);
+  const mainId = useId();
+  const headingId = useId();
+  const main = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const previousHref = useRef(activeHref);
+
+  useEffect(() => {
+    const documentTransition = consumeHeadingDestination();
+    const routeChanged = previousHref.current !== activeHref;
+    previousHref.current = activeHref;
+    if (documentTransition || routeChanged) {
+      heading.current?.focus();
+    }
+  }, [activeHref]);
+
+  function handleRailNavigation(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey
+      || event.metaKey || event.shiftKey) {
+      return;
+    }
+
+    const href = event.currentTarget.getAttribute('href');
+    const destination = new URL(event.currentTarget.href);
+    const { origin, pathname, search } = window.location;
+    if (destination.origin !== origin) {
+      return;
+    }
+    if (destination.pathname === pathname && destination.search === search && href?.includes('#')) {
+      return;
+    }
+    if (href === activeHref) {
+      event.preventDefault();
+      heading.current?.focus();
+      return;
+    }
+    try {
+      window.sessionStorage.setItem(navigationKey, destination.href);
+    } catch {
+      return;
+    }
+  }
+
+  return (
+    <div className="workspace" data-theme={dark ? 'dark' : 'light'}>
+      <a className="skip-link" href={`#${mainId}`} onClick={(event) => {
+        event.preventDefault();
+        main.current?.focus();
+      }}>
+        Skip to main content
+      </a>
+      <aside className="rail">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <path d="M3 21h18M5 21V9l7-5v17m0-12h7v12M8 12h1m-1 4h1m6-4h1m-1 4h1" />
+            </svg>
+          </span>
+          <div>
+            <span className="brand-title">Maintenance</span>
+            <span className="eyebrow">Property services</span>
+          </div>
+        </div>
+        <nav className="rail-nav" aria-label="Workspace navigation">
+          {groups.map(({ label, links }) => (
+            <div className="rail-group" key={label}>
+              <span className="eyebrow">{label}</span>
+              <ul aria-label={label}>
+                {links.map(({ href, label: linkLabel }) => (
+                  <li key={href}>
+                    <a
+                      href={href}
+                      aria-current={href === activeHref ? 'page' : undefined}
+                      onClick={handleRailNavigation}
+                    >
+                      {linkLabel}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+        <div className="rail-footer">
+          <span className="eyebrow">Current access</span>
+          <span>{roleLabel}</span>
+        </div>
+      </aside>
+      <div className="workspace-body">
+        <header className="top-bar">
+          <nav aria-label="Breadcrumb">
+            <ol className="breadcrumbs">
+              <li>Workspace</li>
+              <li><span aria-hidden="true">/</span> <span aria-current="page">{title}</span></li>
+            </ol>
+          </nav>
+          <div className="top-actions">
+            <button
+              className="button"
+              type="button"
+              aria-pressed={dark}
+              onClick={() => setDark((current) => !current)}
+            >
+              Dark theme
+            </button>
+            {actions}
+          </div>
+        </header>
+        <main className="main-content" id={mainId} ref={main} tabIndex={-1} aria-labelledby={headingId}>
+          <h1 id={headingId} ref={heading} tabIndex={-1}>{title}</h1>
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}
