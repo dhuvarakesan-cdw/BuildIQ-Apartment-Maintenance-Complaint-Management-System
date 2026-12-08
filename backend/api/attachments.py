@@ -239,7 +239,8 @@ class UploadBatch:
             except OSError as exc:
                 raise Unavailable from exc
             await connection.execute(_CATALOG.insert().values(
-                **view.model_dump(), complaint_reference=reference,
+                **view.model_dump(exclude={"can_change_visibility"}),
+                complaint_reference=reference,
                 uploaded_by=actor_id, file_key=upload.key,
                 visibility=visibility,
             ))
