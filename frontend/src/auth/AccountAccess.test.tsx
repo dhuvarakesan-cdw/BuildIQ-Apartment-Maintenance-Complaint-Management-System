@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
 import { ApiError, requestJson, requestNoContent } from '../api/client';
@@ -35,7 +35,7 @@ test('sign-in hides authentication details, routes by role, and signs out locall
   }).mockRejectedValueOnce(new ApiError('unauthenticated', 'Private failure detail', 401));
   noContent.mockRejectedValueOnce(new Error('Service unavailable'));
 
-  render(<App />);
+  await act(async () => { render(<App />); });
   expect(screen.queryByRole('link', { name: 'Accounts' })).toBeNull();
   await user.type(screen.getByLabelText('Email'), 'jordan@example.com');
   await user.type(screen.getByLabelText('Password'), password);
@@ -64,12 +64,12 @@ test('retries unavailable session verification, then clears admin UI when access
     return decode(path === '/v1/auth/me' ? admin : []);
   }).mockRejectedValueOnce(new ApiError('network', 'Service unavailable'));
 
-  render(<App />);
+  await act(async () => { render(<App />); });
   await screen.findByText(/Could not verify your session/);
   await user.click(screen.getByRole('button', { name: 'Retry' }));
   await screen.findByText('No accounts to display.');
   json.mockRejectedValueOnce(new ApiError('unauthenticated', 'Session revoked', 401));
-  fireEvent(window, new Event('focus'));
+  await act(async () => { fireEvent(window, new Event('focus')); });
   await screen.findByText(/Your session ended/);
   expect(screen.queryByRole('link', { name: 'Accounts' })).toBeNull();
   expect(window.sessionStorage.getItem(sessionKey)).toBeNull();
@@ -79,7 +79,7 @@ test('activation validates matching passwords and uses the link token after remo
   window.history.replaceState(null, '', `/activate#token=${token}`);
   const user = userEvent.setup();
   noContent.mockResolvedValueOnce(undefined);
-  render(<App />);
+  await act(async () => { render(<App />); });
   expect(window.location.hash).toBe('');
   await user.type(screen.getByLabelText('New password', { exact: true }), password);
   const confirmation = screen.getByLabelText('Confirm new password');
@@ -104,19 +104,42 @@ test('rejects an expired reset link and gives recovery requests a generic respon
   noContent.mockRejectedValueOnce(new ApiError('unauthenticated', 'Expired', 401));
   json.mockImplementation(async (_path, decode) => decode({ status: 'accepted' }))
     .mockRejectedValueOnce(new Error('Service unavailable'));
-  render(<App />);
+  await act(async () => { render(<App />); });
   await user.type(screen.getByLabelText('New password', { exact: true }), password);
   await user.type(screen.getByLabelText('Confirm new password'), password);
   await user.click(screen.getByRole('button', { name: 'Reset password' }));
   expect((await screen.findByRole('alert')).textContent).toContain('expired');
 
-  const recovery = screen.getByRole('link', { name: 'Request another reset link' });
-  window.history.pushState(null, '', recovery.getAttribute('href'));
-  fireEvent.popState(window);
+  await user.click(screen.getByRole('link', { name: 'Request another reset link' }));
   await user.type(screen.getByLabelText('Email'), 'resident@example.com');
   const submit = screen.getByRole('button', { name: 'Request reset link' });
   await user.click(submit);
   expect((await screen.findByRole('alert')).textContent).toContain('Try again');
   await user.click(submit);
   await waitFor(() => expect(screen.getByText(/If the account is eligible/)).not.toBeNull());
+});
+
+/** 2ac5bac6fe4f4d9890fdb9a7176c6a9b / TASK-003 / AC-004:
+ * Clears the session when a protected property request returns 401. */
+test('signs out when the unit details request is denied after session verification', async () => {
+  const admin = { ...staff, id: 'admin-1', role: 'admin' };
+  const unitPath = '/v1/admin/property/units/unit-1';
+  window.history.replaceState(null, '', '/admin/property/units/unit-1');
+  window.sessionStorage.setItem(sessionKey,
+    JSON.stringify({ token, expiresAt: Date.now() + 3600_000 }));
+  json.mockImplementation(async (path, decode, options) => {
+    if (path === '/v1/auth/me') return decode(admin);
+    if (path === unitPath) {
+      expect(new Headers(options?.headers).get('Authorization')).toBe(`Bearer ${token}`);
+      throw new ApiError('unauthenticated', 'Session revoked', 401);
+    }
+    return decode([]);
+  });
+
+  await act(async () => { render(<App />); });
+
+  await screen.findByText(/Your session ended/);
+  expect(window.location.pathname).toBe('/sign-in');
+  expect(screen.queryByRole('link', { name: 'Property & occupancy' })).toBeNull();
+  expect(window.sessionStorage.getItem(sessionKey)).toBeNull();
 });

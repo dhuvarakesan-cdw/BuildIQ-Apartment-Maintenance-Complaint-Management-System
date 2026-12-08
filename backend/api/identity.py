@@ -238,14 +238,21 @@ async def _issue_token(
     return token
 
 
-async def _deliver(
-    database: Database, relay: EmailRelay, policy: IdentitySettings,
+async def _submit_link(
+    relay: EmailRelay, policy: IdentitySettings,
     recipient: str, purpose: Template, token: str,
 ) -> bool:
     origin = str(policy.public_origin).rstrip("/")
     page = "activate" if purpose == "activation" else "reset-password"
     link = f"{origin}/{page}#token={token}"
-    if await relay.submit(recipient, purpose, link):
+    return await relay.submit(recipient, purpose, link)
+
+
+async def _deliver(
+    database: Database, relay: EmailRelay, policy: IdentitySettings,
+    recipient: str, purpose: Template, token: str,
+) -> bool:
+    if await _submit_link(relay, policy, recipient, purpose, token):
         return True
     async with database.transaction(write=True) as connection:
         await connection.execute(
@@ -450,10 +457,10 @@ async def invite_account(
             connection, actor, "account.invitation_issued", "account",
             account_id, {"before_state": account["state"], "state": "invited"},
         )
-    if not await _deliver(
-        database, relay, policy, account["email"], "activation", token,
-    ):
-        raise Unavailable
+        if not await _submit_link(
+            relay, policy, account["email"], "activation", token,
+        ):
+            raise Unavailable
     return InvitationView()
 
 
