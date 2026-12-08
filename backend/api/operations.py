@@ -36,7 +36,9 @@ _CORRELATION: ContextVar[UUID | None] = ContextVar(
 _DATABASE = "maintenance.sqlite3"
 _FILES = "attachments"
 _MANIFEST = "manifest.json"
-_BASELINE = "20261208_baseline"
+_REVISIONS_WITHOUT_ATTACHMENTS = {
+    "20261208_baseline", "20261208_identity_property",
+}
 _LAYOUT = 1
 
 
@@ -200,7 +202,7 @@ def _snapshot_metadata(path: Path) -> tuple[str, set[Path]]:
         catalog = database.execute(
             "SELECT type FROM sqlite_master WHERE name = 'attachment'",
         ).fetchone()
-        if catalog is None and revision == _BASELINE:
+        if catalog is None and revision in _REVISIONS_WITHOUT_ATTACHMENTS:
             return revision, set()
         if catalog != ("table",):
             raise RecoveryError("Unsupported attachment catalog.")

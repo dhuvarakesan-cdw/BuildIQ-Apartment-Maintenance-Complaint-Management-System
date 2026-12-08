@@ -3,6 +3,7 @@
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 
 class DomainError(Exception):
@@ -25,12 +26,32 @@ class Conflict(DomainError):
     """Indicate a write conflict that requires refreshing state."""
 
 
+class Unavailable(DomainError):
+    """Indicate an unavailable private service or configuration."""
+
+
 _DOMAIN_RESPONSES = {
     Unauthenticated: (401, "Authentication required."),
     Forbidden: (403, "Action forbidden."),
     NotFound: (404, "Resource not found."),
     Conflict: (409, "Resource conflict. Refresh before retrying."),
+    Unavailable: (503, "Service temporarily unavailable."),
 }
+
+
+class ErrorView(BaseModel):
+    """Expose a sanitized message for an expected domain failure."""
+
+    detail: str
+
+
+def error_responses(*statuses: int) -> dict[int, dict]:
+    """Describe expected domain failures using the shared error shape."""
+    return {
+        status: {"model": ErrorView, "description": detail}
+        for status, detail in _DOMAIN_RESPONSES.values()
+        if status in statuses
+    }
 
 
 async def _handle_domain_error(
@@ -46,7 +67,8 @@ async def _handle_domain_error(
     )
     headers = {"WWW-Authenticate": "Bearer"} if status == 401 else None
     return JSONResponse(
-        {"detail": detail}, status_code=status, headers=headers,
+        ErrorView(detail=detail).model_dump(),
+        status_code=status, headers=headers,
     )
 
 

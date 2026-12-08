@@ -16,6 +16,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from api import operations, scheduler
+from api.db import Database
 from api.main import create_app
 from api.operations import RecoveryError, backup, restore, verify
 from api.settings import Settings
@@ -67,13 +68,15 @@ async def test_preview_initializes_isolated_database(tmp_path: Path) -> None:
             foreign_keys = await connection.exec_driver_sql(
                 "PRAGMA foreign_keys",
             )
-            checks.assertEqual(version.scalar_one(), "20261208_baseline")
+            checks.assertEqual(
+                version.scalar_one(), "20261208_identity_property",
+            )
             checks.assertEqual(foreign_keys.scalar_one(), 1)
 
 
 @pytest.fixture
 def recovery_source(tmp_path: Path) -> Settings:
-    """Create an attachment reference without adding an application schema."""
+    """Create a current database with a synthetic attachment reference."""
     settings = Settings(
         database_path=tmp_path / "resident@example.invalid.sqlite3",
         attachment_root=tmp_path / "private-files",
@@ -83,16 +86,23 @@ def recovery_source(tmp_path: Path) -> Settings:
     attachment = settings.attachment_root / key
     attachment.parent.mkdir(parents=True)
     attachment.write_bytes(payload)
+    database = Database(settings.database_path)
+
+    async def initialize_schema() -> None:
+        try:
+            await database.initialize()
+        finally:
+            await database.close()
+
+    asyncio.run(initialize_schema())
     with (
-        closing(sqlite3.connect(settings.database_path)) as database,
-        database,
+        closing(sqlite3.connect(settings.database_path)) as connection,
+        connection,
     ):
-        database.executescript(
-            "CREATE TABLE alembic_version (version_num TEXT NOT NULL);"
-            "INSERT INTO alembic_version VALUES ('20261208_baseline');"
+        connection.execute(
             "CREATE TABLE attachment (file_key TEXT NOT NULL);",
         )
-        database.execute("INSERT INTO attachment VALUES (?)", (key,))
+        connection.execute("INSERT INTO attachment VALUES (?)", (key,))
     return settings
 
 

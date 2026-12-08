@@ -8,11 +8,17 @@ from typing import Literal
 from fastapi import APIRouter, FastAPI
 from pydantic import BaseModel
 
+from . import identity, property
 from .db import Database
+from .email_relay import EmailRelay, RelaySettings
 from .errors import install_error_handlers
+from .passwords import PasswordWorkers
 from .settings import Settings
 
 api_v1 = APIRouter(prefix="/api/v1")
+api_v1.include_router(identity.auth)
+api_v1.include_router(identity.accounts)
+api_v1.include_router(property.router)
 
 
 class HealthResponse(BaseModel):
@@ -21,7 +27,10 @@ class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *, identity_settings: identity.IdentitySettings | None = None,
+) -> FastAPI:
     """Build an app with injectable runtime paths and no scheduler."""
     config = settings if settings is not None else Settings()
 
@@ -38,7 +47,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
             application.state.database = database
             application.state.settings = config
-            yield
+            passwords = PasswordWorkers()
+            application.state.password_workers = passwords
+            try:
+                yield
+            finally:
+                await to_thread(passwords.close)
         finally:
             await database.close()
 
@@ -48,6 +62,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if config.openapi_enabled else None,
         redoc_url=None,
     )
+    application.state.identity_settings = (
+        identity_settings if identity_settings is not None
+        else identity.IdentitySettings()
+    )
+    application.state.email_relay = EmailRelay(RelaySettings())
     install_error_handlers(application)
     application.include_router(api_v1)
 
