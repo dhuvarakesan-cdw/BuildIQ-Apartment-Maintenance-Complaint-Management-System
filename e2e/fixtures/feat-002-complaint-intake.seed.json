@@ -1,0 +1,215 @@
+{
+  "scenarios": {
+    "FAC-001": [
+      "intake-admin", "intake-resident-ellis", "intake-occupancy-ellis",
+      "intake-court", "intake-east", "intake-east-floor-two", "intake-unit-204",
+      "plumbing", "cleaning-housekeeping", "intake-normal",
+      "intake-portal-report", "intake-phone-report", "intake-in-person-report"
+    ],
+    "FAC-002": [
+      "intake-resident-ellis", "intake-occupancy-ellis", "intake-admin",
+      "intake-court", "intake-east", "intake-east-floor-two", "intake-unit-204",
+      "plumbing", "intake-normal", "intake-portal-report", "intake-distinct-retry"
+    ],
+    "FAC-003": [
+      "intake-admin", "intake-resident-ellis", "intake-occupancy-ellis",
+      "intake-court", "intake-east", "intake-east-floor-two", "intake-unit-204",
+      "plumbing", "electrical", "lifts-elevators", "water-supply", "cleaning-housekeeping",
+      "security-maintenance", "parking", "general-maintenance",
+      "intake-low", "intake-normal", "intake-high", "intake-edit-plumbing", "intake-edit-normal"
+    ],
+    "FAC-004": [
+      "intake-admin", "intake-resident-ellis", "intake-resident-robin",
+      "intake-occupancy-ellis", "intake-occupancy-robin",
+      "intake-court", "intake-east", "intake-east-floor-two", "intake-unit-204", "intake-unit-205",
+      "plumbing", "intake-normal", "intake-phone-report", "intake-upload-policy",
+      "intake-approved-png", "intake-unsupported-gif", "intake-oversized-png"
+    ],
+    "FAC-005": [
+      "intake-resident-ellis", "intake-occupancy-ellis", "intake-admin",
+      "intake-court", "intake-east", "intake-east-floor-two", "intake-unit-204",
+      "plumbing", "intake-normal", "intake-portal-report", "intake-emergency-guidance"
+    ]
+  },
+  "test_setup": {
+    "wall_clock_unix_seconds": 1796724000,
+    "freeze_complaint_submission_clock": true,
+    "upsert_launch_categories": true,
+    "generate_passwords_at_setup_for": ["intake-admin", "intake-resident-ellis", "intake-resident-robin"]
+  },
+  "building": [
+    { "id": "intake-court", "name": "Juniper Court" }
+  ],
+  "block": [
+    { "id": "intake-east", "building_id": "intake-court", "name": "East" }
+  ],
+  "floor": [
+    { "id": "intake-east-floor-two", "block_id": "intake-east", "number": "2" }
+  ],
+  "unit": [
+    { "id": "intake-unit-204", "floor_id": "intake-east-floor-two", "number": "204", "occupancy_state": "occupied" },
+    { "id": "intake-unit-205", "floor_id": "intake-east-floor-two", "number": "205", "occupancy_state": "occupied" }
+  ],
+  "account": [
+    {
+      "id": "intake-admin",
+      "name": "Avery Moss",
+      "email": "avery.moss@example.com",
+      "role": "admin",
+      "state": "active",
+      "onboarding_approved": true,
+      "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$rK9J4Ljf7ROBaXyV6ytTPA$d9Cq5Vm48q4jSj/IIuvfHXvJyvZuTMAT/+3DcVohKp8",
+      "activated_at": 1796637600
+    },
+    {
+      "id": "intake-resident-ellis",
+      "name": "Ellis Park",
+      "email": "ellis.park@example.com",
+      "role": "resident",
+      "state": "active",
+      "onboarding_approved": false,
+      "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$rK9J4Ljf7ROBaXyV6ytTPA$d9Cq5Vm48q4jSj/IIuvfHXvJyvZuTMAT/+3DcVohKp8",
+      "activated_at": 1796641200
+    },
+    {
+      "id": "intake-resident-robin",
+      "name": "Robin Vale",
+      "email": "robin.vale@example.com",
+      "role": "resident",
+      "state": "active",
+      "onboarding_approved": false,
+      "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$rK9J4Ljf7ROBaXyV6ytTPA$d9Cq5Vm48q4jSj/IIuvfHXvJyvZuTMAT/+3DcVohKp8",
+      "activated_at": 1796644800
+    }
+  ],
+  "resident_occupancy": [
+    {
+      "id": "intake-occupancy-ellis",
+      "account_id": "intake-resident-ellis",
+      "unit_id": "intake-unit-204",
+      "verified_by": "intake-admin",
+      "verified_at": 1796641140,
+      "ended_by": null,
+      "ended_at": null
+    },
+    {
+      "id": "intake-occupancy-robin",
+      "account_id": "intake-resident-robin",
+      "unit_id": "intake-unit-205",
+      "verified_by": "intake-admin",
+      "verified_at": 1796644740,
+      "ended_by": null,
+      "ended_at": null
+    }
+  ],
+  "maintenance_category": [
+    { "id": "plumbing", "name": "Plumbing", "active": true },
+    { "id": "electrical", "name": "Electrical", "active": true },
+    { "id": "lifts-elevators", "name": "Lifts and elevators", "active": true },
+    { "id": "water-supply", "name": "Water supply", "active": true },
+    { "id": "cleaning-housekeeping", "name": "Cleaning and housekeeping", "active": true },
+    { "id": "security-maintenance", "name": "Security-related maintenance", "active": true },
+    { "id": "parking", "name": "Parking", "active": true },
+    { "id": "general-maintenance", "name": "General maintenance", "active": true }
+  ],
+  "maintenance_priority": [
+    { "id": "intake-low", "name": "Low", "active": true, "target_seconds": 604800 },
+    { "id": "intake-normal", "name": "Normal", "active": true, "target_seconds": 259200 },
+    { "id": "intake-high", "name": "High", "active": true, "target_seconds": 86400 }
+  ],
+  "configuration_patches": [
+    { "id": "intake-edit-plumbing", "option_id": "plumbing", "payload": { "name": "Plumbing repairs" } },
+    { "id": "intake-edit-normal", "option_id": "intake-normal", "payload": { "name": "Routine", "target_seconds": 172800 } }
+  ],
+  "intake_requests": [
+    {
+      "id": "intake-portal-report",
+      "actor_id": "intake-resident-ellis",
+      "headers": { "Idempotency-Key": "feat-002-ellis-portal-first" },
+      "payload": {
+        "title": "Dripping kitchen tap",
+        "description": "The kitchen tap drips even when it is turned off.",
+        "location": "Kitchen sink",
+        "category_id": "plumbing",
+        "priority_id": "intake-normal",
+        "channel": "Portal"
+      }
+    },
+    {
+      "id": "intake-distinct-retry",
+      "actor_id": "intake-resident-ellis",
+      "headers": { "Idempotency-Key": "feat-002-ellis-portal-second" },
+      "payload": {
+        "title": "Dripping kitchen tap",
+        "description": "The kitchen tap still drips, and the cabinet below the sink is now damp.",
+        "location": "Kitchen sink",
+        "category_id": "plumbing",
+        "priority_id": "intake-normal",
+        "channel": "Portal"
+      }
+    },
+    {
+      "id": "intake-phone-report",
+      "actor_id": "intake-admin",
+      "headers": { "Idempotency-Key": "feat-002-ellis-phone" },
+      "payload": {
+        "title": "Loose kitchen faucet",
+        "description": "The faucet base moves when the handle is turned.",
+        "location": "Kitchen sink",
+        "category_id": "plumbing",
+        "priority_id": "intake-normal",
+        "channel": "Phone",
+        "subject_id": "intake-resident-ellis"
+      }
+    },
+    {
+      "id": "intake-in-person-report",
+      "actor_id": "intake-admin",
+      "headers": { "Idempotency-Key": "feat-002-ellis-in-person" },
+      "payload": {
+        "title": "Wet hallway floor",
+        "description": "A small patch of water remains by the hallway window after cleaning.",
+        "location": "Second-floor hallway window",
+        "category_id": "cleaning-housekeeping",
+        "priority_id": "intake-normal",
+        "channel": "In person",
+        "subject_id": "intake-resident-ellis"
+      }
+    }
+  ],
+  "attachment_settings": [
+    { "id": "intake-upload-policy", "allowed_formats": ["PNG"], "max_file_bytes": 128, "max_files": 2 }
+  ],
+  "upload_files": [
+    {
+      "id": "intake-approved-png",
+      "filename": "faucet.png",
+      "media_type": "image/png",
+      "purpose": "complaint_intake",
+      "size_bytes": 79,
+      "content_base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGNgYGAQVA9mVPJbJqgeDAAKdAIu9hpmsQAAAABJRU5ErkJggg=="
+    },
+    {
+      "id": "intake-unsupported-gif",
+      "filename": "faucet.gif",
+      "media_type": "image/gif",
+      "purpose": "complaint_intake",
+      "size_bytes": 46,
+      "content_base64": "R0lGODdhAgACAIEAADN1+SJOphEnUwAAACwAAAAAAgACAAAIBwAHCAgAICAAOw=="
+    },
+    {
+      "id": "intake-oversized-png",
+      "filename": "large-faucet.png",
+      "media_type": "image/png",
+      "purpose": "complaint_intake",
+      "size_bytes": 242,
+      "content_base64": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAuUlEQVR4nO2Tuw3DMAxEHUAA69uAnQbiAtyRC3GUFLFkffxRigApCLh6IMDzo+61bRuy/O5L7IosIAEZSEECEhywEFK4gIQHkvsZErgg74RJE7u26Fjj1kAFCXdjD1G4kMSut1kMpFwXP0XehxvyWXCZhX0gVsZs0V5dcKJvTjdFsWJv9FnHiqIzfSuX5I7U36qHbBVN+u4vOdmbo1hVZN8+vgV77ZGjB9GD6EH0IHoQPYgeRA/+vwdvO699TK8uvUwAAAAASUVORK5CYII="
+    }
+  ],
+  "intake_settings": [
+    {
+      "id": "intake-emergency-guidance",
+      "approved_emergency_guidance": "Test workspace only. For immediate danger, use the fictional emergency services contact 202-555-0110. For urgent building safety concerns, use the fictional on-call safety desk contact 202-555-0130. These example numbers are not for real emergencies."
+    }
+  ]
+}
