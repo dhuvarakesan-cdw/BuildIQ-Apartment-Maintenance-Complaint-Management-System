@@ -20,5 +20,11 @@ export default defineConfig({
     url: workspaceURL,
     reuseExistingServer: false,
     timeout: 180000,
+  }, {
+    command: 'bash support/accounts-backend.sh',
+    cwd: '.',
+    url: 'http://127.0.0.1:4181/api/health',
+    reuseExistingServer: false,
+    timeout: 180000,
   }],
 });
