@@ -1,5 +1,6 @@
 """Verify thread and inbox authorization against real SQLite state."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from secrets import token_urlsafe
@@ -7,6 +8,7 @@ from unittest import TestCase
 
 import pytest
 from httpx import ASGITransport, AsyncClient, Response
+from sqlalchemy.exc import IntegrityError
 
 from api.complaint_policy import get_workflow_clock
 from api.db import Database
@@ -18,6 +20,11 @@ from api.settings import Settings
 _CHECK = TestCase()
 _COMPLAINTS = "/api/v1/complaints"
 _INBOX = "/api/v1/notifications"
+_INTAKE = {
+    "title": "Sink leak", "description": "Water under sink",
+    "location": "Kitchen", "category_id": "plumbing",
+    "priority_id": "priority",
+}
 
 
 @dataclass
@@ -88,9 +95,7 @@ async def api(tmp_path, seed_actor, seed_resident) -> AsyncIterator[
             created = await client.post(
                 _COMPLAINTS,
                 headers={**headers["resident"], "Idempotency-Key": "thread"},
-                json={"title": "Sink leak", "description": "Water under sink",
-                      "location": "Kitchen", "category_id": "plumbing",
-                      "priority_id": "priority"},
+                json=_INTAKE,
             )
             _CHECK.assertEqual(created.status_code, 201, created.text)
             state = CommunicationAPI(
@@ -121,29 +126,41 @@ def _body(response: Response, status: int = 200) -> dict:
 async def test_thread_requires_current_participant(api: CommunicationAPI):
     """Run 2563ad4f26d246598ff327b8c5e93f66 TASK-001 AC-001.
 
+    Also covers TASK-004 AC-004 sender, time, and thread scope.
     Verify participant-only reads/writes and honest plain-text projection.
     """
     path = f"{api.complaint_path}/messages"
     plain_text = "<b>Water under the sink</b>\nStill leaking."
-    for actor in ("resident", "staff", "admin"):
-        response = await api.request(actor, "POST", path, json={
-            "text": plain_text,
-        })
-        message = _body(response, 201)
-        _CHECK.assertEqual(message["sender"], {"name": actor, "role": actor})
-        _CHECK.assertEqual(message["created_at"], api.now)
-        _CHECK.assertEqual(message["text"], plain_text)
+    _body(await api.client.get(path), 401)
+    _body(await api.client.post(path, json={"text": plain_text}), 401)
+    _body(await api.client.get(_INBOX), 401)
+    expected_messages = []
+    for message_id, (actor, text) in enumerate((
+        ("resident", plain_text),
+        ("staff", "I will inspect the sink."),
+        ("admin", "The team has been notified."),
+    ), start=1):
+        expected = {
+            "id": message_id,
+            "sender": {"name": actor, "role": actor},
+            "created_at": api.now,
+            "text": text,
+        }
+        response = await api.request(actor, "POST", path, json={"text": text})
+        _CHECK.assertEqual(_body(response, 201), expected)
+        expected_messages.append(expected)
+        api.now += 1
     for actor in ("neighbor", "other-staff"):
         _body(await api.request(actor, "GET", path), 404)
         _body(await api.request(actor, "POST", path, json={"text": "No"}), 404)
     for invalid in ({"text": " \n\t"}, {"text": "item", "sender_id": "admin"}):
         _body(await api.request("resident", "POST", path, json=invalid), 422)
     page = _body(await api.request("resident", "GET", f"{path}?limit=2"))
-    _CHECK.assertEqual([item["id"] for item in page["items"]], [2, 3])
+    _CHECK.assertEqual(page["items"], expected_messages[1:])
     older = _body(await api.request(
         "resident", "GET", f"{path}?before={page['next_before']}",
     ))
-    _CHECK.assertEqual([item["id"] for item in older["items"]], [1])
+    _CHECK.assertEqual(older["items"], expected_messages[:1])
     _CHECK.assertIsNone(older["next_before"])
 
 
@@ -151,6 +168,7 @@ async def test_thread_requires_current_participant(api: CommunicationAPI):
 async def test_reassigned_staff_loses_old_inbox_scope(api: CommunicationAPI):
     """Run 2563ad4f26d246598ff327b8c5e93f66 TASK-001 AC-001.
 
+    Also covers TASK-004 AC-004 reassignment scope on repeat reads.
     Verify reassignment removes old links, unread count, and write access.
     """
     inbox = _body(await api.request("staff", "GET", _INBOX))
@@ -189,6 +207,7 @@ async def test_reassigned_staff_loses_old_inbox_scope(api: CommunicationAPI):
 async def test_admin_audience_read_state_is_per_account(api: CommunicationAPI):
     """Run 2563ad4f26d246598ff327b8c5e93f66 TASK-001 AC-001.
 
+    Also covers TASK-004 AC-004 private unread state and repeat reads.
     Verify administrator-only alerts, stable paging, and private receipts.
     """
     async with api.database.transaction(write=True) as connection:
@@ -225,3 +244,108 @@ async def test_admin_audience_read_state_is_per_account(api: CommunicationAPI):
     theirs = _body(await api.request("other-admin", "GET", page))
     _CHECK.assertEqual(mine["unread_count"], 1)
     _CHECK.assertEqual(theirs, inbox)
+
+
+async def _producer_counts(database: Database) -> tuple[int, ...]:
+    async with database.transaction() as connection:
+        result = await connection.exec_driver_sql("""
+            SELECT (SELECT COUNT(*) FROM complaint),
+                   (SELECT COUNT(*) FROM complaint_retry),
+                   (SELECT COUNT(*) FROM complaint_history),
+                   (SELECT COUNT(*) FROM complaint_assignment),
+                   (SELECT COUNT(*) FROM complaint_workflow_event),
+                   (SELECT COUNT(*) FROM audit_entry),
+                   (SELECT COUNT(*) FROM notification_event)
+        """)
+        return tuple(result.one())
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("producer", "recipient", "kind"),
+    [
+        ("submit", "resident", "complaint_submitted"),
+        ("reassign", "other-staff", "complaint_assigned"),
+        ("accept", "resident", "complaint_status_changed"),
+    ],
+)
+async def test_notification_insert_failure_rolls_back_producer(
+    api: CommunicationAPI, producer: str, recipient: str, kind: str,
+):
+    """Run 2563ad4f26d246598ff327b8c5e93f66 TASK-004 AC-004.
+
+    Roll back each producer and deliver once on retry, not on polling.
+    """
+    async def produce() -> Response:
+        if producer == "submit":
+            return await api.client.post(
+                _COMPLAINTS,
+                headers={**api.headers["resident"],
+                         "Idempotency-Key": "retry-after-failure"},
+                json=_INTAKE,
+            )
+        actor = "admin" if producer == "reassign" else "staff"
+        payload = {"expected_revision": 2}
+        if producer == "reassign":
+            payload.update(staff_id="other-staff", reason="Coverage")
+        return await api.request(
+            actor, "POST", f"{api.complaint_path}/actions/{producer}",
+            json=payload,
+        )
+
+    async def read(actor: str, path: str) -> dict:
+        return _body(await api.request(actor, "GET", path))
+
+    before = await _producer_counts(api.database)
+    detail = await read("admin", api.complaint_path)
+    inbox = await read(recipient, _INBOX)
+    staff_inbox = await read("staff", _INBOX)
+    async with api.database.transaction(write=True) as connection:
+        await connection.exec_driver_sql("""
+            CREATE TRIGGER fail_notification BEFORE INSERT
+            ON notification_event BEGIN
+                SELECT RAISE(ABORT, 'injected notification failure');
+            END
+        """)
+    try:
+        with pytest.raises(IntegrityError, match="injected notification"):
+            await produce()
+        _CHECK.assertEqual(await _producer_counts(api.database), before)
+        _CHECK.assertEqual(await read("admin", api.complaint_path), detail)
+        _CHECK.assertEqual(await read(recipient, _INBOX), inbox)
+        _CHECK.assertEqual(await read("staff", _INBOX), staff_inbox)
+    finally:
+        async with api.database.transaction(write=True) as connection:
+            await connection.exec_driver_sql("DROP TRIGGER fail_notification")
+
+    committed = _body(await produce(), 201 if producer == "submit" else 200)
+    if producer == "submit":
+        retry = _body(await produce())
+        _CHECK.assertEqual(retry["reference"], committed["reference"])
+    else:
+        _body(await produce(), 409)
+        _CHECK.assertEqual(committed["revision"], detail["revision"] + 1)
+
+    committed_counts = await _producer_counts(api.database)
+    _CHECK.assertEqual(committed_counts[-1], before[-1] + 1)
+    seen_ids = {notice["id"] for notice in inbox["items"]}
+    committed_path = f"{_COMPLAINTS}/{committed['reference']}"
+    for _attempt in range(2):
+        current, neighbor, polled_detail = await asyncio.gather(
+            read(recipient, _INBOX), read("neighbor", _INBOX),
+            read("resident", committed_path),
+        )
+        _CHECK.assertEqual(polled_detail["revision"], committed["revision"])
+        new_notice, = [
+            notice for notice in current["items"]
+            if notice["id"] not in seen_ids
+        ]
+        _CHECK.assertEqual(new_notice["kind"], kind)
+        _CHECK.assertEqual(new_notice["created_at"], committed["updated_at"])
+        _CHECK.assertEqual(
+            new_notice["complaint_reference"], committed["reference"],
+        )
+        _CHECK.assertIsNone(new_notice["read_at"])
+        _CHECK.assertEqual(current["unread_count"], inbox["unread_count"] + 1)
+        _CHECK.assertEqual(neighbor["items"], [])
+    _CHECK.assertEqual(await _producer_counts(api.database), committed_counts)

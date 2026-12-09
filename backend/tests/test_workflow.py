@@ -2,130 +2,44 @@
 
 import asyncio
 import json
-from collections.abc import AsyncIterator, Callable
-from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
-from secrets import token_urlsafe
 from unittest import TestCase
 
 import pytest
-from fastapi import FastAPI
-from httpx import ASGITransport, AsyncClient, Response
+from httpx import Response
 from PIL import Image
+from workflow_support import (
+    COMPLAINTS as _COMPLAINTS,
+)
+from workflow_support import (
+    RESPONSE_WINDOW as _RESPONSE_WINDOW,
+)
+from workflow_support import (
+    SUBMITTED_AT as _SUBMITTED_AT,
+)
+from workflow_support import (
+    WorkflowAPI,
+)
+from workflow_support import (
+    start_complaint as _start,
+)
+from workflow_support import (
+    succeeds as _succeeds,
+)
 
 from api import attachments
-from api.complaint_policy import get_workflow_clock
 from api.db import Database
 from api.errors import Conflict, Forbidden
-from api.identity_access import IdentitySettings
-from api.main import create_app
-from api.settings import Settings
-from api.workflow import Action, WorkflowSettings, authorize_action
+from api.workflow import Action, authorize_action
 
 _CHECK = TestCase()
-_COMPLAINTS = "/api/v1/complaints"
 _STAFF = "/api/v1/admin/maintenance/staff"
-_SUBMITTED_AT = 1_800_000_000
-_RESPONSE_WINDOW = 60
 _ACTIVE = (
     "Submitted", "Under Review", "Assigned", "Accepted", "In Progress",
     "On Hold",
 )
 _STATUSES = (*_ACTIVE, "Resolved", "Closed", "Rejected")
-
-
-@dataclass
-class WorkflowAPI:
-    """Keep scoped sessions, storage, and the controlled clock together."""
-
-    app: FastAPI
-    client: AsyncClient
-    database: Database
-    auth: dict[str, dict[str, str]]
-    path: str
-    root: Path
-    now: int
-
-    async def action(
-        self, actor: str, command: str, revision: int, **data,
-    ) -> Response:
-        """Submit a scoped JSON command at the supplied revision."""
-        return await self.client.post(
-            f"{self.path}/actions/{command}", headers=self.auth[actor],
-            json={"expected_revision": revision, **data},
-        )
-
-    async def get(self, actor: str, path: str | None = None) -> Response:
-        """Read a resource as the selected actor."""
-        return await self.client.get(
-            path or self.path, headers=self.auth[actor],
-        )
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    """Use the asyncio backend required by the SQLite driver."""
-    return "asyncio"
-
-
-@pytest.fixture
-async def api(
-    tmp_path, seed_actor, seed_resident,
-) -> AsyncIterator[WorkflowAPI]:
-    """Create one intake and scoped accounts with real revocable sessions."""
-    key = token_urlsafe(32)
-    root = tmp_path / "attachments"
-    app = create_app(
-        Settings(database_path=tmp_path / "test.sqlite3", attachment_root=root,
-                 environment="test"),
-        identity_settings=IdentitySettings(signing_key=key),
-        workflow_settings=WorkflowSettings(
-            response_window_seconds=_RESPONSE_WINDOW,
-        ),
-    )
-    async with app.router.lifespan_context(app):
-        database = app.state.database
-        auth = {"owner": await seed_resident(database, key)}
-        for account, role, unit in (
-            ("admin", "admin", None), ("first", "staff", None),
-            ("second", "staff", None), ("other", "resident", "unit"),
-        ):
-            auth[account] = await seed_actor(
-                database, key, account, role, unit,
-            )
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://testserver",
-        ) as client:
-            state = WorkflowAPI(
-                app, client, database, auth, _COMPLAINTS, root, _SUBMITTED_AT,
-            )
-
-            def current_time() -> int:
-                return state.now
-
-            def clock_dependency() -> Callable[[], int]:
-                return current_time
-
-            app.dependency_overrides[get_workflow_clock] = clock_dependency
-            try:
-                result = await client.post(
-                    _COMPLAINTS,
-                    headers={**auth["owner"], "Idempotency-Key": "one"},
-                    json={
-                        "title": "Sink leak",
-                        "description": "Water under sink",
-                        "location": "Kitchen", "category_id": "plumbing",
-                        "priority_id": "priority",
-                    },
-                )
-                _CHECK.assertEqual(result.status_code, 201, result.text)
-                row = result.json()
-                _CHECK.assertEqual(row["submitted_at"], _SUBMITTED_AT)
-                state.path = f"{_COMPLAINTS}/{row['reference']}"
-                yield state
-            finally:
-                app.dependency_overrides.clear()
 
 
 _ACTION_MATRIX = (
@@ -190,16 +104,6 @@ def test_policy_rejects_invalid_actor_state_and_expiry() -> None:
     with pytest.raises(Forbidden):
         authorize_action(Action.ACCEPT, {**assigned, "declined_at": 199},
                          {"role": "staff", "id": "current"}, 200)
-
-
-async def _succeeds(
-    api: WorkflowAPI, actor: str, action: str, revision: int, **data,
-) -> dict:
-    result = await api.action(actor, action, revision, **data)
-    _CHECK.assertEqual(result.status_code, 200, result.text)
-    detail = result.json()
-    _CHECK.assertEqual(detail["revision"], revision + 1)
-    return detail
 
 
 async def _reach_matrix_status(api: WorkflowAPI, status: str) -> dict:
@@ -369,18 +273,6 @@ async def test_rejection_is_terminal(api: WorkflowAPI, reviewed: bool):
     _CHECK.assertEqual(owner["status"], "Rejected")
     _CHECK.assertEqual(owner["revision"], revision + 1)
     _CHECK.assertNotIn("decisions", owner)
-
-
-async def _start(api: WorkflowAPI) -> dict:
-    reviewed = await _succeeds(api, "admin", "review", 0)
-    _CHECK.assertEqual(reviewed["status"], "Under Review")
-    assigned = await _succeeds(api, "admin", "assign", 1, staff_id="first")
-    _CHECK.assertEqual(assigned["status"], "Assigned")
-    accepted = await _succeeds(api, "first", "accept", 2)
-    _CHECK.assertEqual(accepted["status"], "Accepted")
-    started = await _succeeds(api, "first", "start", 3)
-    _CHECK.assertEqual(started["status"], "In Progress")
-    return started
 
 
 @pytest.mark.anyio

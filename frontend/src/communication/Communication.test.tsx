@@ -7,7 +7,14 @@ import { POLL_INTERVAL_MS } from './poll';
 jest.mock('../api/client', () => ({
   requestJson: jest.fn(),
   ApiError: class MockApiError extends Error {
-    constructor(readonly kind: string, message: string, readonly status?: number) { super(message); }
+    readonly kind: string;
+    readonly status?: number;
+
+    constructor(kind: string, message: string, status?: number) {
+      super(message);
+      this.kind = kind;
+      this.status = status;
+    }
   },
 }));
 
