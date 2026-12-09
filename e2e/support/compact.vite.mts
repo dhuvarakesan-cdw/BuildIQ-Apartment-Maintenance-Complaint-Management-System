@@ -7,14 +7,15 @@ const supportRoot = dirname(fileURLToPath(import.meta.url));
 const compactPath = '/__playwright__/compact';
 const compactModule = resolve(supportRoot, 'compact.tsx');
 const intakeTarget = process.env.PLAYWRIGHT_INTAKE_PROXY_TARGET;
-const cacheDir = resolve(supportRoot, intakeTarget ? '../.tmp/intake-vite' : '../.tmp/vite');
+const workflowTarget = process.env.PLAYWRIGHT_WORKFLOW_PROXY_TARGET;
+const cacheDir = resolve(supportRoot, '../.tmp', workflowTarget ? 'workflow-vite' : intakeTarget ? 'intake-vite' : 'vite');
 
 export default defineConfig((environment) => mergeConfig(frontendConfig(environment), {
   cacheDir,
   resolve: { dedupe: ['react', 'react-dom'] },
   server: {
     fs: { allow: [resolve(supportRoot, '../../frontend'), compactModule, cacheDir] },
-    proxy: { '^/api(?:/|$)': { target: intakeTarget || 'http://127.0.0.1:4181', changeOrigin: true } },
+    proxy: { '^/api(?:/|$)': { target: workflowTarget || intakeTarget || 'http://127.0.0.1:4181', changeOrigin: true } },
   },
   plugins: [{
     name: 'playwright-compact-workspace',
