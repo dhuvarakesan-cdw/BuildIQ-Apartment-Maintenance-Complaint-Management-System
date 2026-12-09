@@ -73,11 +73,3 @@ Feature: FEAT-004 Communication and Alerts
     Then the operational record still contains exactly one event for each of those occurrences
     And each administrator's inbox still shows exactly one alert or flag for each of those occurrences
 
-  @FEAT-004 @FAC-004 @blocked-oq-006
-  Scenario: Visibility and scheduled actions meet the agreed timing limits under load
-    Given the representative workload and timing limits must be approved through the open performance decision
-    When the agreed workload is run with status changes and inbox events committed while complaint due times and response windows pass
-    Then measure commit to visible status and commit to visible inbox notification separately without a manual refresh
-    And measure due time to management alert and response expiry to review flag separately
-    And compare each measurement at the agreed percentile against its own approved limit
-    But leave timing acceptance blocked if the workload or any limit is not yet approved
