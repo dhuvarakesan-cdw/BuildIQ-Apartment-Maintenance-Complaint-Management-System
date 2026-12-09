@@ -14,9 +14,9 @@ import httpx
 import jwt.api_jwt
 from fastapi import APIRouter, Request
 
-from backend.api import audit, email_relay, identity, identity_access, identity_service
-from backend.api.main import app
-from backend.api.passwords import hash_password
+from api import audit, email_relay, identity, identity_access, identity_service
+from api.main import app
+from api.passwords import hash_password
 
 seed = json.loads((Path(__file__).resolve().parents[1] / 'fixtures' /
                    'feat-001-accounts-and-property.seed.json').read_text())
