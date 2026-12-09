@@ -293,8 +293,9 @@ async def test_queue_and_history_scope_includes_assisted_submissions(
                 _CHECK.assertNotIn("subject_id", view)
                 _CHECK.assertNotIn("submitted_by", view)
             _CHECK.assertEqual(view["history"], history)
-    denied = await client.get(_COMPLAINTS, headers=staff)
-    _CHECK.assertEqual(denied.status_code, 403)
+    staff_queue = await client.get(_COMPLAINTS, headers=staff)
+    _CHECK.assertEqual(staff_queue.status_code, 200)
+    _CHECK.assertEqual(staff_queue.json(), [])
 
 
 def _queue_order(record: dict) -> tuple[int, str]:

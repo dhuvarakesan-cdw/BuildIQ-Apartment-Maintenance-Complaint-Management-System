@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.sql.selectable import TableClause
 
 from .attachments import (
+    COMPLETION_PURPOSE,
     AttachmentSettings,
     AttachmentView,
     ImageFormat,
@@ -38,8 +39,12 @@ from .attachments import (
 )
 from .audit import record_audit
 from .complaint_policy import (
+    ACTIVE_STATUSES,
     Channel,
+    QueueView,
+    WorkflowClock,
     complaint,
+    filter_queue,
     invalid_field,
     require_complaint,
     require_intake_role,
@@ -52,9 +57,23 @@ from .complaint_service import (
     submit_intake,
 )
 from .dependencies import Db
-from .errors import NotFound, error_responses
+from .errors import Conflict, Forbidden, NotFound, error_responses
 from .identity_access import Bearer, Policy, admin_transaction, require_session
 from .schemas import Command, Identifier, Name
+from .staff import AssignmentView, assignment_history
+from .workflow import (
+    Action,
+    DecisionView,
+    NoteView,
+    ResolutionView,
+    apply_action,
+    authorize_action,
+    decision_history,
+    parse_action,
+    require_action_role,
+    resolution_history,
+    visible_notes,
+)
 
 router = APIRouter(
     prefix="/complaints", tags=["complaints"],
@@ -177,6 +196,11 @@ class ComplaintView(BaseModel):
     updated_at: int
     due_at: int
     status: str
+    revision: int = 0
+    overdue: bool = False
+    assigned_staff_id: str | None = None
+    assignment_declined: bool | None = None
+    response_expired: bool | None = None
     subject_id: str | None = None
     submitted_by: str | None = None
     attachments: list[AttachmentView] | None = None
@@ -196,13 +220,34 @@ class ComplaintDetail(ComplaintView):
 
     history: list[HistoryView]
     attachments: list[AttachmentView]
+    resolutions: list[ResolutionView]
+    notes: list[NoteView]
+    decisions: list[DecisionView] | None = None
 
 
-def _project(row: RowMapping, *, include_actor_ids: bool) -> ComplaintView:
+def _project(
+    row: RowMapping, *, include_actor_ids: bool, now: int | None = None,
+    role: str | None = None,
+) -> ComplaintView:
     fields = ComplaintView.model_fields.keys() - {
-        "subject_id", "submitted_by", "attachments",
+        "subject_id", "submitted_by", "attachments", "revision", "overdue",
+        "assigned_staff_id", "assignment_declined", "response_expired",
     }
     data = {field: row[field] for field in fields}
+    data["revision"] = row.get("revision", 0)
+    if now is not None:
+        data["overdue"] = (
+            row["status"] in ACTIVE_STATUSES and now > row["due_at"]
+        )
+        if role in {"admin", "staff"}:
+            data["assigned_staff_id"] = row["staff_id"]
+            data["assignment_declined"] = row["declined_at"] is not None
+        if role == "admin":
+            expires = row["response_expires_at"]
+            data["response_expired"] = (
+                row["status"] == "Resolved" and expires is not None
+                and now >= expires
+            )
     if include_actor_ids:
         data.update(
             subject_id=row["subject_id"], submitted_by=row["submitted_by"],
@@ -307,21 +352,36 @@ async def update_configuration(
         return ConfigurationView.model_validate(row)
 
 
+def _upload_policy(request: Request) -> IntakeUploadPolicy:
+    settings: AttachmentSettings = request.app.state.attachment_settings
+    return IntakeUploadPolicy(
+        allowed_formats=settings.allowed_formats,
+        max_file_bytes=settings.max_file_bytes,
+    )
+
+
+@router.get("/completion-upload-policy", response_model=IntakeUploadPolicy)
+async def completion_upload_policy(
+    request: Request, database: Db, bearer: Bearer, policy: Policy,
+) -> IntakeUploadPolicy:
+    """Expose the configured evidence limits to authenticated staff."""
+    async with database.transaction() as connection:
+        actor, _ = await require_session(connection, bearer, policy)
+        require_action_role(Action.RESOLVE, actor["role"])
+        return _upload_policy(request)
+
+
 @router.get("/intake-options", response_model=IntakeOptions)
 async def intake_options(
     request: Request, database: Db, bearer: Bearer, policy: Policy,
     settings: Annotated[IntakeSettings, Depends(_intake_settings)],
 ) -> IntakeOptions:
     """Show active options, upload rules and approved emergency guidance."""
-    attachments: AttachmentSettings = request.app.state.attachment_settings
     async with database.transaction() as connection:
         actor, _ = await require_session(connection, bearer, policy)
         require_intake_role(actor)
         return IntakeOptions(
-            upload_policy=IntakeUploadPolicy(
-                allowed_formats=attachments.allowed_formats,
-                max_file_bytes=attachments.max_file_bytes,
-            ),
+            upload_policy=_upload_policy(request),
             categories=await _read_options(
                 connection, maintenance_category, active_only=True,
             ),
@@ -364,6 +424,7 @@ def _parse_intake(value: str | bytes) -> IntakeCommand:
 async def submit_complaint(
     request: Request, retry_key: _RetryKey, response: Response,
     database: Db, bearer: Bearer, policy: Policy, promote: Promoter,
+    clock: WorkflowClock,
 ) -> ComplaintView:
     """Commit one intake or replay the record tied to this actor and key."""
     async with database.transaction() as connection:
@@ -384,7 +445,7 @@ async def submit_complaint(
         else:
             raise HTTPException(415, "Unsupported intake content type.")
         result = await submit_intake(
-            database, bearer, policy, payload, retry_key, batch,
+            database, bearer, policy, payload, retry_key, batch, clock,
         )
     response.status_code = 200 if result.replayed else 201
     view = _project(result.row, include_actor_ids=result.include_actor_ids)
@@ -395,19 +456,69 @@ async def submit_complaint(
     "", response_model=list[ComplaintView], response_model_exclude_none=True,
 )
 async def list_complaints(
-    database: Db, bearer: Bearer, policy: Policy,
+    database: Db, bearer: Bearer, policy: Policy, clock: WorkflowClock,
+    view: QueueView | None = None,
 ) -> list[ComplaintView]:
     """List complaints visible to the current actor, newest first."""
     async with database.transaction() as connection:
         actor, _ = await require_session(connection, bearer, policy)
+        now = clock()
         query = scoped_complaints(actor).order_by(
             complaint.c.submitted_at.desc(), complaint.c.reference.desc(),
         )
+        if view is not None:
+            query = filter_queue(query, actor["role"], view, now)
         rows = (await connection.execute(query)).mappings()
         return [
-            _project(row, include_actor_ids=actor["role"] == "admin")
+            _project(row, include_actor_ids=actor["role"] == "admin",
+                     now=now, role=actor["role"])
             for row in rows
         ]
+
+
+@router.get(
+    "/assignment-history", response_model=list[AssignmentView],
+    response_model_exclude_none=True,
+)
+async def list_assignment_history(
+    database: Db, bearer: Bearer, policy: Policy,
+) -> list[AssignmentView]:
+    """Return staff's own assignment events or the administrative history."""
+    async with database.transaction() as connection:
+        actor, _ = await require_session(connection, bearer, policy)
+        if actor["role"] not in {"staff", "admin"}:
+            raise Forbidden
+        admin = actor["role"] == "admin"
+        return await assignment_history(
+            connection, None if admin else actor["id"], admin=admin,
+        )
+
+
+async def _detail(
+    connection: AsyncConnection, row: RowMapping, actor: RowMapping,
+    request: Request, now: int,
+) -> ComplaintDetail:
+    reference = row["reference"]
+    admin = actor["role"] == "admin"
+    timeline = await connection.execute(text("""
+        SELECT from_status, to_status, occurred_at,
+            CASE WHEN :admin THEN actor_id END AS actor_id
+        FROM complaint_history WHERE complaint_reference = :reference
+        ORDER BY rowid
+    """), {"reference": reference, "admin": admin})
+    return ComplaintDetail(
+        **_project(row, include_actor_ids=admin, now=now,
+                   role=actor["role"]).model_dump(exclude={"attachments"}),
+        history=[HistoryView.model_validate(event)
+                 for event in timeline.mappings()],
+        attachments=await list_attachments(
+            connection, request.app.state.settings.attachment_root,
+            actor, reference, declined=row["declined_at"] is not None,
+        ),
+        resolutions=await resolution_history(connection, reference),
+        notes=await visible_notes(connection, reference, actor),
+        decisions=await decision_history(connection, reference) if admin else None,
+    )
 
 
 @router.get(
@@ -416,29 +527,57 @@ async def list_complaints(
 )
 async def get_complaint(
     id: Identifier, request: Request, database: Db, bearer: Bearer,
-    policy: Policy,
+    policy: Policy, clock: WorkflowClock,
 ) -> ComplaintDetail:
     """Read a scoped complaint and its status history."""
     async with database.transaction() as connection:
         actor, _ = await require_session(connection, bearer, policy)
         row = await require_complaint(connection, actor, id)
-        include_actor_ids = actor["role"] == "admin"
-        timeline = await connection.execute(text("""
-            SELECT from_status, to_status, occurred_at,
-                CASE WHEN :admin THEN actor_id END AS actor_id
-            FROM complaint_history WHERE complaint_reference = :reference
-            ORDER BY occurred_at, from_status IS NOT NULL, id
-        """), {"reference": id, "admin": include_actor_ids})
-        return ComplaintDetail(
-            **_project(row, include_actor_ids=include_actor_ids).model_dump(
-                exclude={"attachments"},
-            ),
-            history=[
-                HistoryView.model_validate(event)
-                for event in timeline.mappings()
-            ],
-            attachments=await list_attachments(
-                connection, request.app.state.settings.attachment_root,
-                actor, id,
-            ),
-        )
+        return await _detail(connection, row, actor, request, clock())
+
+
+@router.post(
+    "/{id}/actions/{command}", response_model=ComplaintDetail,
+    response_model_exclude_none=True, responses=error_responses(404, 409),
+    description=(
+        "Send command-specific JSON with expected_revision. To resolve with "
+        "an image, send multipart payload JSON (completion_image: true), "
+        "purpose=completion_evidence and one files part."
+    ),
+)
+async def run_action(
+    id: Identifier, command: Action, request: Request, database: Db,
+    bearer: Bearer, policy: Policy, promote: Promoter, clock: WorkflowClock,
+) -> ComplaintDetail:
+    """Validate uploads, then recheck scope and revision under the lock."""
+    async with database.transaction() as connection:
+        actor, _ = await require_session(connection, bearer, policy)
+        row = await require_complaint(connection, actor, id)
+        require_action_role(command, actor["role"])
+    content_type = request.headers.get("content-type", "application/json")
+    media_type = content_type.partition(";")[0].strip().lower()
+    async with upload_batch(request, database, promote) as batch:
+        if media_type == "multipart/form-data" and command == Action.RESOLVE:
+            async with multipart(request, batch.settings) as form:
+                commands = form.getlist("payload")
+                if len(commands) != 1 or not isinstance(commands[0], str):
+                    raise invalid_field("payload")
+                payload = parse_action(command, commands[0])
+                if row["revision"] != payload.expected_revision:
+                    raise Conflict
+                authorize_action(command, row, actor, clock())
+                await batch.stage(form, intake=True, purpose=COMPLETION_PURPOSE)
+        elif media_type == "application/json":
+            payload = parse_action(command, await read_json(request))
+        else:
+            raise HTTPException(415, "Unsupported command content type.")
+        async with database.transaction(write=True) as connection:
+            actor, _ = await require_session(connection, bearer, policy)
+            row = await require_complaint(connection, actor, id)
+            now = clock()
+            await apply_action(
+                connection, command, row, actor, payload, batch,
+                request.app.state.workflow_settings, now,
+            )
+            updated = await require_complaint(connection, actor, id)
+            return await _detail(connection, updated, actor, request, now)

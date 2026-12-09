@@ -130,10 +130,11 @@ interface ModalProps {
   open: boolean;
   title: string;
   onDismiss: () => void;
+  dismissDisabled?: boolean;
   children: ReactNode;
 }
 
-export function Modal({ open, title, onDismiss, children }: ModalProps) {
+export function Modal({ open, title, onDismiss, dismissDisabled = false, children }: ModalProps) {
   const headingId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -159,12 +160,13 @@ export function Modal({ open, title, onDismiss, children }: ModalProps) {
   return (
     <dialog className="modal" ref={dialog} aria-labelledby={headingId} onCancel={(event) => {
       event.preventDefault();
-      onDismiss();
+      if (!dismissDisabled) onDismiss();
     }}>
       <h2 id={headingId}>{title}</h2>
       {children}
       <div className="modal-actions">
-        <button className="button" type="button" ref={cancel} onClick={onDismiss}>Cancel</button>
+        <button className="button" type="button" ref={cancel} onClick={onDismiss}
+          disabled={dismissDisabled}>Cancel</button>
       </div>
     </dialog>
   );

@@ -1,0 +1,253 @@
+{
+  "scenarios": {
+    "FAC-001": [
+      "wf-admin", "wf-ellis", "wf-casey", "wf-morgan", "wf-riley", "wf-casey-reserved",
+      "CMP-00000000000000000000000000000301", "CMP-00000000000000000000000000000302"
+    ],
+    "FAC-002": [
+      "wf-ellis", "wf-robin", "wf-casey", "wf-morgan", "wf-riley", "wf-radiator-note", "wf-radiator-image",
+      "CMP-00000000000000000000000000000303", "CMP-00000000000000000000000000000305",
+      "CMP-00000000000000000000000000000306", "wf-sink-evidence", "wf-light-evidence", "wf-sink-image", "wf-light-image",
+      "wf-upload-policy"
+    ],
+    "FAC-003": [
+      "wf-admin", "wf-ellis", "wf-robin", "wf-morgan", "wf-normal", "wf-drain-hold",
+      "CMP-00000000000000000000000000000301", "CMP-00000000000000000000000000000303",
+      "CMP-00000000000000000000000000000304"
+    ],
+    "FAC-004": [
+      "wf-admin", "wf-ellis", "wf-morgan", "wf-casey", "wf-sink-resolve", "wf-sink-deadline-audit",
+      "CMP-00000000000000000000000000000305"
+    ],
+    "FAC-005": [
+      "wf-admin", "wf-robin", "wf-light-resolve", "CMP-00000000000000000000000000000306"
+    ]
+  },
+  "test_setup": {
+    "wall_clock_unix_seconds": 1796724000,
+    "override_workflow_clock_dependency": "api.complaint_policy.get_workflow_clock",
+    "response_window_seconds": 86400,
+    "upsert_launch_categories": true,
+    "generate_passwords_at_setup_for": ["wf-admin", "wf-ellis", "wf-robin", "wf-casey", "wf-morgan", "wf-riley"],
+    "attachment_files": {
+      "00000000000000000000000000000305": "wf-sink-image",
+      "00000000000000000000000000000306": "wf-light-image"
+    }
+  },
+  "building": [
+    { "id": "wf-maple", "name": "Maple Court" }
+  ],
+  "block": [
+    { "id": "wf-north", "building_id": "wf-maple", "name": "North" }
+  ],
+  "floor": [
+    { "id": "wf-floor-two", "block_id": "wf-north", "number": "2" }
+  ],
+  "unit": [
+    { "id": "wf-unit-201", "floor_id": "wf-floor-two", "number": "201", "occupancy_state": "occupied" },
+    { "id": "wf-unit-202", "floor_id": "wf-floor-two", "number": "202", "occupancy_state": "occupied" }
+  ],
+  "account": [
+    {
+      "id": "wf-admin", "name": "Avery Moss", "email": "workflow.avery@example.com",
+      "role": "admin", "state": "active", "onboarding_approved": true, "activated_at": 1796292000,
+      "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$rK9J4Ljf7ROBaXyV6ytTPA$d9Cq5Vm48q4jSj/IIuvfHXvJyvZuTMAT/+3DcVohKp8"
+    },
+    {
+      "id": "wf-ellis", "name": "Ellis Park", "email": "workflow.ellis@example.com",
+      "role": "resident", "state": "active", "onboarding_approved": false, "activated_at": 1796292000,
+      "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$rK9J4Ljf7ROBaXyV6ytTPA$d9Cq5Vm48q4jSj/IIuvfHXvJyvZuTMAT/+3DcVohKp8"
+    },
+    {
+      "id": "wf-robin", "name": "Robin Vale", "email": "workflow.robin@example.com",
+      "role": "resident", "state": "active", "onboarding_approved": false, "activated_at": 1796292000,
+      "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$rK9J4Ljf7ROBaXyV6ytTPA$d9Cq5Vm48q4jSj/IIuvfHXvJyvZuTMAT/+3DcVohKp8"
+    },
+    {
+      "id": "wf-casey", "name": "Casey Reed", "email": "workflow.casey@example.com",
+      "role": "staff", "state": "active", "onboarding_approved": true, "activated_at": 1796292000,
+      "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$rK9J4Ljf7ROBaXyV6ytTPA$d9Cq5Vm48q4jSj/IIuvfHXvJyvZuTMAT/+3DcVohKp8"
+    },
+    {
+      "id": "wf-morgan", "name": "Morgan Lee", "email": "workflow.morgan@example.com",
+      "role": "staff", "state": "active", "onboarding_approved": true, "activated_at": 1796292000,
+      "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$rK9J4Ljf7ROBaXyV6ytTPA$d9Cq5Vm48q4jSj/IIuvfHXvJyvZuTMAT/+3DcVohKp8"
+    },
+    {
+      "id": "wf-riley", "name": "Riley Soto", "email": "workflow.riley@example.com",
+      "role": "staff", "state": "active", "onboarding_approved": true, "activated_at": 1796292000,
+      "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$rK9J4Ljf7ROBaXyV6ytTPA$d9Cq5Vm48q4jSj/IIuvfHXvJyvZuTMAT/+3DcVohKp8"
+    }
+  ],
+  "resident_occupancy": [
+    { "id": "wf-ellis-occupancy", "account_id": "wf-ellis", "unit_id": "wf-unit-201", "verified_by": "wf-admin", "verified_at": 1796291940 },
+    { "id": "wf-robin-occupancy", "account_id": "wf-robin", "unit_id": "wf-unit-202", "verified_by": "wf-admin", "verified_at": 1796291940 }
+  ],
+  "staff_profile": [
+    { "account_id": "wf-casey", "contact": "Extension 21", "skills": "[\"Plumbing\",\"Drainage\"]", "responsibilities": "Shared plumbing and courtyard drains", "available": true },
+    { "account_id": "wf-morgan", "contact": "Extension 22", "skills": "[\"Plumbing\",\"Heating\"]", "responsibilities": "Unit fixtures and heating systems", "available": true },
+    { "account_id": "wf-riley", "contact": "Extension 23", "skills": "[\"Electrical\"]", "responsibilities": "Lighting and electrical service", "available": false }
+  ],
+  "maintenance_category": [
+    { "id": "plumbing", "name": "Plumbing", "active": true },
+    { "id": "electrical", "name": "Electrical", "active": true },
+    { "id": "general-maintenance", "name": "General maintenance", "active": true }
+  ],
+  "maintenance_priority": [
+    { "id": "wf-normal", "name": "Normal", "active": true, "target_seconds": 259200 }
+  ],
+  "complaint": [
+    {
+      "reference": "CMP-00000000000000000000000000000301", "subject_id": "wf-ellis", "submitted_by": "wf-ellis",
+      "unit_id": "wf-unit-201", "channel": "Portal", "title": "Dripping laundry tap",
+      "description": "The tap drips after the handle is closed.", "location": "Shared laundry room",
+      "category_id": "plumbing", "category_name": "Plumbing", "priority_id": "wf-normal", "priority_name": "Normal",
+      "target_seconds": 259200, "submitted_at": 1796720400, "due_at": 1796979600, "status": "Submitted"
+    },
+    {
+      "reference": "CMP-00000000000000000000000000000302", "subject_id": "wf-robin", "submitted_by": "wf-robin",
+      "unit_id": "wf-unit-202", "channel": "Portal", "title": "Loose shower handle",
+      "description": "The shower handle moves on its spindle.", "location": "Unit bathroom",
+      "category_id": "plumbing", "category_name": "Plumbing", "priority_id": "wf-normal", "priority_name": "Normal",
+      "target_seconds": 259200, "submitted_at": 1796637500, "due_at": 1796896700, "status": "Assigned"
+    },
+    {
+      "reference": "CMP-00000000000000000000000000000303", "subject_id": "wf-ellis", "submitted_by": "wf-ellis",
+      "unit_id": "wf-unit-201", "channel": "Portal", "title": "Radiator not heating",
+      "description": "The radiator stays cool when the heating is on.", "location": "Unit living room",
+      "category_id": "general-maintenance", "category_name": "General maintenance", "priority_id": "wf-normal", "priority_name": "Normal",
+      "target_seconds": 259200, "submitted_at": 1796637500, "due_at": 1796896700, "status": "In Progress"
+    },
+    {
+      "reference": "CMP-00000000000000000000000000000304", "subject_id": "wf-robin", "submitted_by": "wf-robin",
+      "unit_id": "wf-unit-202", "channel": "Portal", "title": "Blocked courtyard drain",
+      "description": "Water pools around the drain after rain.", "location": "North courtyard",
+      "category_id": "plumbing", "category_name": "Plumbing", "priority_id": "wf-normal", "priority_name": "Normal",
+      "target_seconds": 259200, "submitted_at": 1796464790, "due_at": 1796723990, "status": "On Hold"
+    },
+    {
+      "reference": "CMP-00000000000000000000000000000305", "subject_id": "wf-ellis", "submitted_by": "wf-ellis",
+      "unit_id": "wf-unit-201", "channel": "Portal", "title": "Recurring sink leak",
+      "description": "Water drips into the cabinet when the sink drains.", "location": "Unit kitchen",
+      "category_id": "plumbing", "category_name": "Plumbing", "priority_id": "wf-normal", "priority_name": "Normal",
+      "target_seconds": 259200, "submitted_at": 1796637500, "due_at": 1796983100, "status": "Resolved"
+    },
+    {
+      "reference": "CMP-00000000000000000000000000000306", "subject_id": "wf-robin", "submitted_by": "wf-robin",
+      "unit_id": "wf-unit-202", "channel": "Portal", "title": "Hallway light flickers",
+      "description": "The hallway light flickers while switched on.", "location": "Second-floor hallway",
+      "category_id": "electrical", "category_name": "Electrical", "priority_id": "wf-normal", "priority_name": "Normal",
+      "target_seconds": 259200, "submitted_at": 1796464700, "due_at": 1796723900, "status": "Resolved"
+    }
+  ],
+  "complaint_workflow": [
+    { "complaint_reference": "CMP-00000000000000000000000000000302", "revision": 2, "updated_at": 1796637800 },
+    { "complaint_reference": "CMP-00000000000000000000000000000303", "revision": 6, "updated_at": 1796638100 },
+    { "complaint_reference": "CMP-00000000000000000000000000000304", "revision": 5, "updated_at": 1796720400 },
+    { "complaint_reference": "CMP-00000000000000000000000000000305", "revision": 6, "updated_at": 1796720400 },
+    { "complaint_reference": "CMP-00000000000000000000000000000306", "revision": 6, "updated_at": 1796637660 }
+  ],
+  "complaint_assignment": [
+    { "id": "wf-casey-reserved", "complaint_reference": "CMP-00000000000000000000000000000302", "staff_id": "wf-casey", "assigned_by": "wf-admin", "assigned_at": 1796637800 },
+    { "id": "wf-radiator-original", "complaint_reference": "CMP-00000000000000000000000000000303", "staff_id": "wf-casey", "assigned_by": "wf-admin", "assigned_at": 1796637700, "ended_at": 1796637800 },
+    { "id": "wf-radiator-reassign", "complaint_reference": "CMP-00000000000000000000000000000303", "staff_id": "wf-morgan", "former_staff_id": "wf-casey", "assigned_by": "wf-admin", "assigned_at": 1796637800, "accepted_at": 1796637900 },
+    { "id": "wf-drain-assign", "complaint_reference": "CMP-00000000000000000000000000000304", "staff_id": "wf-casey", "assigned_by": "wf-admin", "assigned_at": 1796465100, "accepted_at": 1796465200 },
+    { "id": "wf-sink-assign", "complaint_reference": "CMP-00000000000000000000000000000305", "staff_id": "wf-morgan", "assigned_by": "wf-admin", "assigned_at": 1796637700, "accepted_at": 1796637800 },
+    { "id": "wf-light-assign", "complaint_reference": "CMP-00000000000000000000000000000306", "staff_id": "wf-riley", "assigned_by": "wf-admin", "assigned_at": 1796465100, "accepted_at": 1796465200 }
+  ],
+  "attachment": [
+    { "id": "wf-sink-evidence", "complaint_reference": "CMP-00000000000000000000000000000305", "uploaded_by": "wf-morgan", "file_key": "00000000000000000000000000000305", "filename": "sink-repair.png", "media_type": "image/png", "size_bytes": 79, "purpose": "completion_evidence", "visibility": "private", "created_at": 1796720400 },
+    { "id": "wf-light-evidence", "complaint_reference": "CMP-00000000000000000000000000000306", "uploaded_by": "wf-riley", "file_key": "00000000000000000000000000000306", "filename": "hallway-light.png", "media_type": "image/png", "size_bytes": 79, "purpose": "completion_evidence", "visibility": "complaint", "created_at": 1796637600 }
+  ],
+  "complaint_resolution": [
+    { "id": "wf-sink-resolve", "complaint_reference": "CMP-00000000000000000000000000000305", "assignment_id": "wf-sink-assign", "summary": "Replaced the sink trap seal and checked for drips.", "resolved_at": 1796720400, "response_expires_at": 1796806800, "attachment_id": "wf-sink-evidence" },
+    { "id": "wf-light-resolve", "complaint_reference": "CMP-00000000000000000000000000000306", "assignment_id": "wf-light-assign", "summary": "Replaced the failing hallway lamp and checked for flicker.", "resolved_at": 1796637600, "response_expires_at": 1796724000, "attachment_id": "wf-light-evidence" }
+  ],
+  "complaint_history": [
+    { "id": "wf-tap-submit", "complaint_reference": "CMP-00000000000000000000000000000301", "actor_id": "wf-ellis", "from_status": null, "to_status": "Submitted", "occurred_at": 1796720400 },
+    { "id": "wf-shower-submit", "complaint_reference": "CMP-00000000000000000000000000000302", "actor_id": "wf-robin", "from_status": null, "to_status": "Submitted", "occurred_at": 1796637500 },
+    { "id": "wf-shower-review", "complaint_reference": "CMP-00000000000000000000000000000302", "actor_id": "wf-admin", "from_status": "Submitted", "to_status": "Under Review", "occurred_at": 1796637700 },
+    { "id": "wf-casey-reserved", "complaint_reference": "CMP-00000000000000000000000000000302", "actor_id": "wf-admin", "from_status": "Under Review", "to_status": "Assigned", "occurred_at": 1796637800 },
+    { "id": "wf-radiator-submit", "complaint_reference": "CMP-00000000000000000000000000000303", "actor_id": "wf-ellis", "from_status": null, "to_status": "Submitted", "occurred_at": 1796637500 },
+    { "id": "wf-radiator-review", "complaint_reference": "CMP-00000000000000000000000000000303", "actor_id": "wf-admin", "from_status": "Submitted", "to_status": "Under Review", "occurred_at": 1796637600 },
+    { "id": "wf-radiator-original", "complaint_reference": "CMP-00000000000000000000000000000303", "actor_id": "wf-admin", "from_status": "Under Review", "to_status": "Assigned", "occurred_at": 1796637700 },
+    { "id": "wf-radiator-accept", "complaint_reference": "CMP-00000000000000000000000000000303", "actor_id": "wf-morgan", "from_status": "Assigned", "to_status": "Accepted", "occurred_at": 1796637900 },
+    { "id": "wf-radiator-start", "complaint_reference": "CMP-00000000000000000000000000000303", "actor_id": "wf-morgan", "from_status": "Accepted", "to_status": "In Progress", "occurred_at": 1796638000 },
+    { "id": "wf-drain-submit", "complaint_reference": "CMP-00000000000000000000000000000304", "actor_id": "wf-robin", "from_status": null, "to_status": "Submitted", "occurred_at": 1796464790 },
+    { "id": "wf-drain-review", "complaint_reference": "CMP-00000000000000000000000000000304", "actor_id": "wf-admin", "from_status": "Submitted", "to_status": "Under Review", "occurred_at": 1796465000 },
+    { "id": "wf-drain-assign", "complaint_reference": "CMP-00000000000000000000000000000304", "actor_id": "wf-admin", "from_status": "Under Review", "to_status": "Assigned", "occurred_at": 1796465100 },
+    { "id": "wf-drain-accept", "complaint_reference": "CMP-00000000000000000000000000000304", "actor_id": "wf-casey", "from_status": "Assigned", "to_status": "Accepted", "occurred_at": 1796465200 },
+    { "id": "wf-drain-start", "complaint_reference": "CMP-00000000000000000000000000000304", "actor_id": "wf-casey", "from_status": "Accepted", "to_status": "In Progress", "occurred_at": 1796465300 },
+    { "id": "wf-drain-hold", "complaint_reference": "CMP-00000000000000000000000000000304", "actor_id": "wf-casey", "from_status": "In Progress", "to_status": "On Hold", "occurred_at": 1796720400 },
+    { "id": "wf-sink-submit", "complaint_reference": "CMP-00000000000000000000000000000305", "actor_id": "wf-ellis", "from_status": null, "to_status": "Submitted", "occurred_at": 1796637500 },
+    { "id": "wf-sink-review", "complaint_reference": "CMP-00000000000000000000000000000305", "actor_id": "wf-admin", "from_status": "Submitted", "to_status": "Under Review", "occurred_at": 1796637600 },
+    { "id": "wf-sink-assign", "complaint_reference": "CMP-00000000000000000000000000000305", "actor_id": "wf-admin", "from_status": "Under Review", "to_status": "Assigned", "occurred_at": 1796637700 },
+    { "id": "wf-sink-accept", "complaint_reference": "CMP-00000000000000000000000000000305", "actor_id": "wf-morgan", "from_status": "Assigned", "to_status": "Accepted", "occurred_at": 1796637800 },
+    { "id": "wf-sink-start", "complaint_reference": "CMP-00000000000000000000000000000305", "actor_id": "wf-morgan", "from_status": "Accepted", "to_status": "In Progress", "occurred_at": 1796637900 },
+    { "id": "wf-sink-resolve", "complaint_reference": "CMP-00000000000000000000000000000305", "actor_id": "wf-morgan", "from_status": "In Progress", "to_status": "Resolved", "occurred_at": 1796720400 },
+    { "id": "wf-light-submit", "complaint_reference": "CMP-00000000000000000000000000000306", "actor_id": "wf-robin", "from_status": null, "to_status": "Submitted", "occurred_at": 1796464700 },
+    { "id": "wf-light-review", "complaint_reference": "CMP-00000000000000000000000000000306", "actor_id": "wf-admin", "from_status": "Submitted", "to_status": "Under Review", "occurred_at": 1796465000 },
+    { "id": "wf-light-assign", "complaint_reference": "CMP-00000000000000000000000000000306", "actor_id": "wf-admin", "from_status": "Under Review", "to_status": "Assigned", "occurred_at": 1796465100 },
+    { "id": "wf-light-accept", "complaint_reference": "CMP-00000000000000000000000000000306", "actor_id": "wf-riley", "from_status": "Assigned", "to_status": "Accepted", "occurred_at": 1796465200 },
+    { "id": "wf-light-start", "complaint_reference": "CMP-00000000000000000000000000000306", "actor_id": "wf-riley", "from_status": "Accepted", "to_status": "In Progress", "occurred_at": 1796465300 },
+    { "id": "wf-light-resolve", "complaint_reference": "CMP-00000000000000000000000000000306", "actor_id": "wf-riley", "from_status": "In Progress", "to_status": "Resolved", "occurred_at": 1796637600 }
+  ],
+  "complaint_workflow_event": [
+    { "id": "wf-shower-review", "complaint_reference": "CMP-00000000000000000000000000000302", "revision": 1, "actor_id": "wf-admin", "command": "review", "occurred_at": 1796637700 },
+    { "id": "wf-casey-reserved", "complaint_reference": "CMP-00000000000000000000000000000302", "revision": 2, "actor_id": "wf-admin", "command": "assign", "occurred_at": 1796637800 },
+    { "id": "wf-radiator-review", "complaint_reference": "CMP-00000000000000000000000000000303", "revision": 1, "actor_id": "wf-admin", "command": "review", "occurred_at": 1796637600 },
+    { "id": "wf-radiator-original", "complaint_reference": "CMP-00000000000000000000000000000303", "revision": 2, "actor_id": "wf-admin", "command": "assign", "occurred_at": 1796637700 },
+    { "id": "wf-radiator-reassign", "complaint_reference": "CMP-00000000000000000000000000000303", "revision": 3, "actor_id": "wf-admin", "command": "reassign", "occurred_at": 1796637800, "reason": "Morgan handles heating callouts this week." },
+    { "id": "wf-radiator-accept", "complaint_reference": "CMP-00000000000000000000000000000303", "revision": 4, "actor_id": "wf-morgan", "command": "accept", "occurred_at": 1796637900 },
+    { "id": "wf-radiator-start", "complaint_reference": "CMP-00000000000000000000000000000303", "revision": 5, "actor_id": "wf-morgan", "command": "start", "occurred_at": 1796638000 },
+    { "id": "wf-radiator-note", "complaint_reference": "CMP-00000000000000000000000000000303", "revision": 6, "actor_id": "wf-morgan", "command": "progress-note", "occurred_at": 1796638100, "note": "Check the spare valve inventory before ordering.", "note_shared": false },
+    { "id": "wf-drain-review", "complaint_reference": "CMP-00000000000000000000000000000304", "revision": 1, "actor_id": "wf-admin", "command": "review", "occurred_at": 1796465000 },
+    { "id": "wf-drain-assign", "complaint_reference": "CMP-00000000000000000000000000000304", "revision": 2, "actor_id": "wf-admin", "command": "assign", "occurred_at": 1796465100 },
+    { "id": "wf-drain-accept", "complaint_reference": "CMP-00000000000000000000000000000304", "revision": 3, "actor_id": "wf-casey", "command": "accept", "occurred_at": 1796465200 },
+    { "id": "wf-drain-start", "complaint_reference": "CMP-00000000000000000000000000000304", "revision": 4, "actor_id": "wf-casey", "command": "start", "occurred_at": 1796465300 },
+    { "id": "wf-drain-hold", "complaint_reference": "CMP-00000000000000000000000000000304", "revision": 5, "actor_id": "wf-casey", "command": "hold", "occurred_at": 1796720400, "reason": "Waiting for a replacement grate." },
+    { "id": "wf-sink-review", "complaint_reference": "CMP-00000000000000000000000000000305", "revision": 1, "actor_id": "wf-admin", "command": "review", "occurred_at": 1796637600 },
+    { "id": "wf-sink-assign", "complaint_reference": "CMP-00000000000000000000000000000305", "revision": 2, "actor_id": "wf-admin", "command": "assign", "occurred_at": 1796637700 },
+    { "id": "wf-sink-accept", "complaint_reference": "CMP-00000000000000000000000000000305", "revision": 3, "actor_id": "wf-morgan", "command": "accept", "occurred_at": 1796637800 },
+    { "id": "wf-sink-start", "complaint_reference": "CMP-00000000000000000000000000000305", "revision": 4, "actor_id": "wf-morgan", "command": "start", "occurred_at": 1796637900 },
+    { "id": "wf-sink-deadline", "complaint_reference": "CMP-00000000000000000000000000000305", "revision": 5, "actor_id": "wf-admin", "command": "override-due", "occurred_at": 1796638000, "reason": "Allow one extra day for the replacement seal." },
+    { "id": "wf-sink-resolve", "complaint_reference": "CMP-00000000000000000000000000000305", "revision": 6, "actor_id": "wf-morgan", "command": "resolve", "occurred_at": 1796720400 },
+    { "id": "wf-light-review", "complaint_reference": "CMP-00000000000000000000000000000306", "revision": 1, "actor_id": "wf-admin", "command": "review", "occurred_at": 1796465000 },
+    { "id": "wf-light-assign", "complaint_reference": "CMP-00000000000000000000000000000306", "revision": 2, "actor_id": "wf-admin", "command": "assign", "occurred_at": 1796465100 },
+    { "id": "wf-light-accept", "complaint_reference": "CMP-00000000000000000000000000000306", "revision": 3, "actor_id": "wf-riley", "command": "accept", "occurred_at": 1796465200 },
+    { "id": "wf-light-start", "complaint_reference": "CMP-00000000000000000000000000000306", "revision": 4, "actor_id": "wf-riley", "command": "start", "occurred_at": 1796465300 },
+    { "id": "wf-light-resolve", "complaint_reference": "CMP-00000000000000000000000000000306", "revision": 5, "actor_id": "wf-riley", "command": "resolve", "occurred_at": 1796637600 }
+  ],
+  "audit_entry": [
+    {
+      "id": "wf-sink-deadline-audit", "actor_id": "wf-admin", "action": "complaint.override-due",
+      "target_type": "complaint", "target_id": "CMP-00000000000000000000000000000305", "occurred_at": 1796638000,
+      "details": "{\"event_id\":\"wf-sink-deadline\",\"revision\":5,\"from_status\":\"In Progress\",\"to_status\":\"In Progress\",\"old_due_at\":1796896700,\"new_due_at\":1796983100}"
+    },
+    {
+      "id": "wf-light-visibility-audit", "actor_id": "wf-riley", "action": "attachment.visibility",
+      "target_type": "attachment", "target_id": "wf-light-evidence", "occurred_at": 1796637660,
+      "details": "{\"complaint_reference\":\"CMP-00000000000000000000000000000306\",\"old\":\"private\",\"new\":\"complaint\",\"revision\":6}"
+    }
+  ],
+  "attachment_settings": [
+    { "id": "wf-upload-policy", "allowed_formats": ["PNG"], "max_file_bytes": 128, "max_files": 1 }
+  ],
+  "upload_files": [
+    {
+      "id": "wf-radiator-image", "filename": "radiator-repair.png", "media_type": "image/png",
+      "purpose": "completion_evidence", "size_bytes": 79,
+      "content_base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGNkYGhgYGBgYmBgYGBgAAAFqgCE5BB4wAAAAABJRU5ErkJggg=="
+    },
+    {
+      "id": "wf-sink-image", "filename": "sink-repair.png", "media_type": "image/png",
+      "purpose": "completion_evidence", "size_bytes": 79,
+      "content_base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8v5SBgYGBiYGBgYGBAQAU2QGo4jF1qQAAAABJRU5ErkJggg=="
+    },
+    {
+      "id": "wf-light-image", "filename": "hallway-light.png", "media_type": "image/png",
+      "purpose": "completion_evidence", "size_bytes": 79,
+      "content_base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGNkaGBgYGBgYmBgYGBgAAAGKgCE5tEtPAAAAABJRU5ErkJggg=="
+    }
+  ]
+}
