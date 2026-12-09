@@ -16,6 +16,7 @@ import {
   assignmentHistoryRoute, complaintListRoute, complaintRoute, configurationRoute, createComplaintApi,
   intakeRoute, isComplaintRoute, isStaffProfileRoute, overdueRoute, staffRoute, tasksRoute,
 } from './complaints/api';
+import Dashboard, { DashboardHero, dashboardTitle } from './dashboard/Dashboard';
 import AssignmentHistory from './maintenance/AssignmentHistory';
 import Workspace from './ui/Workspace';
 import { Badge, Card, Modal, Notice, Panel, StatusRegion } from './ui/primitives';
@@ -65,7 +66,8 @@ function destination(path: string, role?: Role) {
   if (isAccessPath(path) && path !== '/sign-in') {
     return path;
   }
-  if (path === roleHome(role) || path === notificationsRoute || isComplaintPage(path, role)) {
+  if (path === '/' || path === roleHome(role) || path === notificationsRoute
+    || isComplaintPage(path, role)) {
     return path;
   }
   if (role === 'admin' && (adminLinks.some(({ href }) => href === path) || isStaffProfileRoute(path)
@@ -165,6 +167,7 @@ export default function App() {
   const path = checking ? route.pathname : destination(route.pathname, account?.role);
   const search = path === route.pathname ? route.search : '';
   const notificationsPage = Boolean(account && path === notificationsRoute);
+  const homeAccount = account && (path === '/' || path === roleHome(account.role)) ? account : null;
   const inbox = useNotificationInbox(token, revoke, notificationsPage ? route : undefined);
 
   useEffect(() => {
@@ -222,6 +225,7 @@ export default function App() {
     title = accessTitles[path];
   } else if (account) {
     title = `${roleLabels[account.role]} workspace`;
+    if (homeAccount) title = dashboardTitle(homeAccount.role);
     if (notificationsPage) title = 'Notifications';
     if (path === '/admin/accounts') title = 'Accounts';
     if (path === configurationRoute) title = 'Categories & priorities';
@@ -249,7 +253,7 @@ export default function App() {
 
   const groups = account ? [{
     label: 'Workspace',
-    links: [{ label: 'Home', href: roleHome(account.role) },
+    links: [{ label: 'Home', href: homeAccount ? path : roleHome(account.role) },
       ...(account.role === 'staff' ? staffLinks : [{ label: complaintLabel, href: complaintListRoute }]),
       ...(account.role === 'admin' ? adminLinks : [])],
   }] : publicGroups;
@@ -257,6 +261,9 @@ export default function App() {
   return (
     <Workspace title={title} activeHref={activeHref} focusKey={`${path}${search}`}
       groups={groups} onNavigate={navigate} announcement={complaintPage ? success : undefined}
+      headingFrame={homeAccount ? (heading) => (
+        <DashboardHero role={homeAccount.role} name={homeAccount.name}>{heading}</DashboardHero>
+      ) : undefined}
       notifications={account ? {
         href: notificationsRoute, unread: inbox.unread,
       } : undefined}
@@ -286,7 +293,7 @@ export default function App() {
         <AccountAccess key={`${path}:${route.token}`} path={path} token={route.token}
           onSignIn={handleSignIn} onPasswordSet={() => void signOut()} />
       )}
-      {!checking && path === '/' && (
+      {state.phase === 'signed-out' && path === '/' && (
         <>
           <Overview />
           <Modal title="Access information" open={showAccess} onDismiss={() => setShowAccess(false)}>
@@ -300,14 +307,14 @@ export default function App() {
           token={state.credential.token} onRevoked={revoke} onSubmitted={openSubmitted} />
       )}
       {notificationsPage && <Notifications key={token} inbox={inbox} onNavigate={navigate} />}
-      {state.phase === 'signed-in' && !isAccessPath(path) && !complaintPage && !notificationsPage && (
-        state.account.role === 'admin' ? (
+      {homeAccount && token && (
+        <Dashboard key={token} role={homeAccount.role} api={createAdminApi(token, revoke)} />
+      )}
+      {state.phase === 'signed-in' && state.account.role === 'admin' && !homeAccount
+        && !isAccessPath(path) && !complaintPage && !notificationsPage && (
           <AdminPage key={state.credential.token} path={path} search={search}
             token={state.credential.token} onRevoked={revoke}
             clearAccount={() => navigate('/admin/accounts', true)} />
-        ) : (
-          <Panel title="Home"><p>Welcome, {state.account.name}.</p></Panel>
-        )
       )}
     </Workspace>
   );
