@@ -68,6 +68,9 @@ class Observation:
 
     identifier: UUID
     status: int | None = None
+    previous_success_age_seconds: float | None = None
+    overdue_lag_seconds: int | None = None
+    response_lag_seconds: int | None = None
 
 
 @contextmanager
@@ -96,6 +99,11 @@ def observe(
         }
         if job_id is not None:
             record["job_id"] = job_id
+            record["previous_success_age_seconds"] = (
+                observation.previous_success_age_seconds
+            )
+            record["overdue_lag_seconds"] = observation.overdue_lag_seconds
+            record["response_lag_seconds"] = observation.response_lag_seconds
         if observation.status is not None:
             record["status"] = observation.status
             if observation.status >= 500:

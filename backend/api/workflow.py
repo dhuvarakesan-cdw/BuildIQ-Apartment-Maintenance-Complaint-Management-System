@@ -22,7 +22,11 @@ from .complaint_policy import (
     invalid_field,
 )
 from .errors import Conflict, Forbidden, NotFound, Unavailable
-from .notification_events import write_notification_event
+from .notification_events import (
+    close_scheduled_event,
+    write_notification_event,
+)
+from .scheduled_complaints import OVERDUE_ALERT, RESPONSE_FLAG
 from .schemas import Command, Identifier
 from .staff import eligible_staff
 
@@ -339,17 +343,28 @@ async def apply_action(
             complaint.c.reference == row["reference"],
         ).values(due_at=payload.due_at))
         details.update(old_due_at=row["due_at"], new_due_at=payload.due_at)
+        if payload.due_at >= now:
+            await close_scheduled_event(
+                connection, row["reference"], OVERDUE_ALERT, now,
+            )
     elif isinstance(payload, NoteVisibilityCommand):
         details.update(await _share_note(connection, values, payload, actor["role"]))
     if row["status"] == "Resolved" and target != "Resolved":
         await connection.execute(text("""
             UPDATE complaint_resolution SET ended_at = :now WHERE id = :id
         """), {"now": now, "id": row["resolution_id"]})
+        await close_scheduled_event(
+            connection, row["reference"], RESPONSE_FLAG, now,
+        )
         if action == Action.MORE_WORK:
             await _retire_assignment(connection, values)
             details.update(old_staff_id=row["staff_id"], new_staff_id=None)
     if target != row["status"]:
         await _record_status(connection, row, values, target)
+        if row["status"] in ACTIVE_STATUSES and target not in ACTIVE_STATUSES:
+            await close_scheduled_event(
+                connection, row["reference"], OVERDUE_ALERT, now,
+            )
     await connection.execute(text("""
         INSERT INTO complaint_workflow_event (id, complaint_reference,
             revision, actor_id, command, occurred_at, reason, note)
