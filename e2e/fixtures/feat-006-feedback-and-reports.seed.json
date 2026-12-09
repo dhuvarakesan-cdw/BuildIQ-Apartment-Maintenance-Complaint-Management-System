@@ -1,0 +1,197 @@
+{
+  "feature": "FEAT-006",
+  "scenarios": {
+    "FAC-001": [
+      "reports-ellis", "reports-robin",
+      "CMP-00000000000000000000000000000601", "reports-tap-resolution",
+      "CMP-00000000000000000000000000000602", "reports-light-resolution",
+      "CMP-00000000000000000000000000000603", "reports-shower-resolution"
+    ],
+    "FAC-002": [
+      "reports-avery", "reports-ellis", "reports-morgan", "reports-casey",
+      "CMP-00000000000000000000000000000601", "CMP-00000000000000000000000000000602",
+      "reports-tap-original", "reports-tap-reassigned", "reports-tap-resolution",
+      "reports-light-assignment", "reports-light-resolution", "reports-tap-feedback", "reports-light-feedback"
+    ],
+    "FAC-003": [
+      "reports-avery", "reports-morgan", "reports-casey", "plumbing", "electrical", "reports-heating",
+      "reports-north", "reports-south", "reports-north-unit", "reports-south-unit",
+      "CMP-00000000000000000000000000000601", "CMP-00000000000000000000000000000602",
+      "CMP-00000000000000000000000000000603", "CMP-00000000000000000000000000000604",
+      "CMP-00000000000000000000000000000605", "CMP-00000000000000000000000000000606",
+      "CMP-00000000000000000000000000000607",
+      "reports-tap-resolution", "reports-light-resolution", "reports-shower-resolution",
+      "reports-radiator-resolution", "reports-pipe-resolution", "reports-pipe-reopened", "reports-drain-override",
+      "reports-tap-feedback", "reports-light-feedback"
+    ]
+  },
+  "test_setup": {
+    "later_phase_only": true,
+    "policy_status": "Awaiting sign-off: OQ-001, OQ-002, OQ-009, OQ-010 and ARC-OQ-010. Reconcile this illustrative oracle and staged feedback with the approved policies and contracts before executing. Do not import it for launch or baseline measurement.",
+    "wall_clock_unix_seconds": 1900000000,
+    "override_workflow_clock_dependency": "api.complaint_policy.get_workflow_clock",
+    "report_clock": "Use the same fixed clock for later-phase feedback and reports, and advance it explicitly for the deadline journey.",
+    "upsert_launch_categories": true,
+    "generate_passwords_at_setup_for": ["reports-avery", "reports-ellis", "reports-robin", "reports-morgan", "reports-casey"],
+    "load_feedback_for": ["FAC-002", "FAC-003"],
+    "reset_between_scenarios": true
+  },
+  "policy_example": {
+    "feedback_eligibility": "The complaint owner may rate the current resolution while it is Resolved and younger than one hour. Closing work does not require feedback.",
+    "rating_and_comment": "Use a rating from 1 to 5 and a short plain-text comment for these examples.",
+    "attribution": "Count the assignment linked to each final resolution on a Resolved or Closed complaint; do not credit prior assignees or ended resolutions on reopened work.",
+    "grouping": "Count each complaint once by its current status, including Rejected as a separate group; category and unit use the intake record.",
+    "timing": "Measure elapsed time from submission to qualifying resolution, not closure. Pending work includes Under Review and On Hold in this report example. Pending work is overdue only after its effective deadline, including approved overrides."
+  },
+  "building": [
+    {"id": "reports-maple", "name": "Maple Court"}
+  ],
+  "block": [
+    {"id": "reports-north", "building_id": "reports-maple", "name": "North"},
+    {"id": "reports-south", "building_id": "reports-maple", "name": "South"}
+  ],
+  "floor": [
+    {"id": "reports-north-floor", "block_id": "reports-north", "number": "2"},
+    {"id": "reports-south-floor", "block_id": "reports-south", "number": "2"}
+  ],
+  "unit": [
+    {"id": "reports-north-unit", "floor_id": "reports-north-floor", "number": "201", "occupancy_state": "occupied"},
+    {"id": "reports-south-unit", "floor_id": "reports-south-floor", "number": "201", "occupancy_state": "occupied"}
+  ],
+  "account": [
+    {"id": "reports-avery", "name": "Avery Moss", "email": "reports.avery@example.com", "role": "admin", "state": "active", "onboarding_approved": true, "activated_at": 1899980000},
+    {"id": "reports-ellis", "name": "Ellis Park", "email": "reports.ellis@example.com", "role": "resident", "state": "active", "onboarding_approved": false, "activated_at": 1899980000},
+    {"id": "reports-robin", "name": "Robin Vale", "email": "reports.robin@example.com", "role": "resident", "state": "active", "onboarding_approved": false, "activated_at": 1899980000},
+    {"id": "reports-morgan", "name": "Morgan Lee", "email": "reports.morgan@example.com", "role": "staff", "state": "active", "onboarding_approved": true, "activated_at": 1899980000},
+    {"id": "reports-casey", "name": "Casey Reed", "email": "reports.casey@example.com", "role": "staff", "state": "active", "onboarding_approved": true, "activated_at": 1899980000}
+  ],
+  "resident_occupancy": [
+    {"id": "reports-ellis-occupancy", "account_id": "reports-ellis", "unit_id": "reports-north-unit", "verified_by": "reports-avery", "verified_at": 1899980100},
+    {"id": "reports-robin-occupancy", "account_id": "reports-robin", "unit_id": "reports-south-unit", "verified_by": "reports-avery", "verified_at": 1899980100}
+  ],
+  "staff_profile": [
+    {"account_id": "reports-morgan", "available": true},
+    {"account_id": "reports-casey", "available": true}
+  ],
+  "maintenance_category": [
+    {"id": "plumbing", "name": "Plumbing", "active": true},
+    {"id": "electrical", "name": "Electrical", "active": true},
+    {"id": "reports-heating", "name": "Heating", "active": true}
+  ],
+  "maintenance_priority": [
+    {"id": "reports-routine", "name": "Routine", "active": true, "target_seconds": 7200}
+  ],
+  "complaint": [
+    {"reference": "CMP-00000000000000000000000000000601", "subject_id": "reports-ellis", "submitted_by": "reports-ellis", "unit_id": "reports-north-unit", "channel": "Portal", "title": "Kitchen tap", "description": "The tap drips when turned off.", "location": "Kitchen", "category_id": "plumbing", "category_name": "Plumbing", "priority_id": "reports-routine", "priority_name": "Routine", "target_seconds": 7200, "submitted_at": 1899990000, "due_at": 1899997200, "status": "Resolved"},
+    {"reference": "CMP-00000000000000000000000000000602", "subject_id": "reports-robin", "submitted_by": "reports-robin", "unit_id": "reports-south-unit", "channel": "Portal", "title": "Hallway light", "description": "The light flickers.", "location": "Hallway", "category_id": "electrical", "category_name": "Electrical", "priority_id": "reports-routine", "priority_name": "Routine", "target_seconds": 7200, "submitted_at": 1899990000, "due_at": 1899997200, "status": "Resolved"},
+    {"reference": "CMP-00000000000000000000000000000603", "subject_id": "reports-ellis", "submitted_by": "reports-ellis", "unit_id": "reports-north-unit", "channel": "Portal", "title": "Shower valve", "description": "The valve handle sticks.", "location": "Bathroom", "category_id": "plumbing", "category_name": "Plumbing", "priority_id": "reports-routine", "priority_name": "Routine", "target_seconds": 7200, "submitted_at": 1899990000, "due_at": 1899997200, "status": "Resolved"},
+    {"reference": "CMP-00000000000000000000000000000604", "subject_id": "reports-ellis", "submitted_by": "reports-avery", "unit_id": "reports-north-unit", "channel": "Phone", "title": "Bedroom radiator", "description": "The radiator stays cold.", "location": "Bedroom", "category_id": "reports-heating", "category_name": "Heating", "priority_id": "reports-routine", "priority_name": "Routine", "target_seconds": 7200, "submitted_at": 1899990000, "due_at": 1899997200, "status": "Closed"},
+    {"reference": "CMP-00000000000000000000000000000605", "subject_id": "reports-ellis", "submitted_by": "reports-ellis", "unit_id": "reports-north-unit", "channel": "Portal", "title": "Laundry pipe", "description": "The pipe has a leak.", "location": "Laundry room", "category_id": "plumbing", "category_name": "Plumbing", "priority_id": "reports-routine", "priority_name": "Routine", "target_seconds": 7200, "submitted_at": 1899990000, "due_at": 1899997200, "status": "Under Review"},
+    {"reference": "CMP-00000000000000000000000000000606", "subject_id": "reports-ellis", "submitted_by": "reports-ellis", "unit_id": "reports-north-unit", "channel": "Portal", "title": "Courtyard drain", "description": "Water collects above the drain grate.", "location": "Courtyard", "category_id": "plumbing", "category_name": "Plumbing", "priority_id": "reports-routine", "priority_name": "Routine", "target_seconds": 7200, "submitted_at": 1899990000, "due_at": 1900000000, "status": "On Hold"},
+    {"reference": "CMP-00000000000000000000000000000607", "subject_id": "reports-robin", "submitted_by": "reports-robin", "unit_id": "reports-south-unit", "channel": "Portal", "title": "Duplicate hallway light request", "description": "The same hallway fixture was already reported.", "location": "Hallway", "category_id": "electrical", "category_name": "Electrical", "priority_id": "reports-routine", "priority_name": "Routine", "target_seconds": 7200, "submitted_at": 1899990000, "due_at": 1899997200, "status": "Rejected"}
+  ],
+  "complaint_workflow": [
+    {"complaint_reference": "CMP-00000000000000000000000000000601", "revision": 6, "updated_at": 1899998200},
+    {"complaint_reference": "CMP-00000000000000000000000000000602", "revision": 5, "updated_at": 1899999000},
+    {"complaint_reference": "CMP-00000000000000000000000000000603", "revision": 5, "updated_at": 1899995000},
+    {"complaint_reference": "CMP-00000000000000000000000000000604", "revision": 6, "updated_at": 1899992000},
+    {"complaint_reference": "CMP-00000000000000000000000000000605", "revision": 6, "updated_at": 1899996000},
+    {"complaint_reference": "CMP-00000000000000000000000000000606", "revision": 6, "updated_at": 1899995600},
+    {"complaint_reference": "CMP-00000000000000000000000000000607", "revision": 1, "updated_at": 1899991000}
+  ],
+  "complaint_assignment": [
+    {"id": "reports-tap-original", "complaint_reference": "CMP-00000000000000000000000000000601", "staff_id": "reports-morgan", "assigned_by": "reports-avery", "assigned_at": 1899990400, "ended_at": 1899990500},
+    {"id": "reports-tap-reassigned", "complaint_reference": "CMP-00000000000000000000000000000601", "staff_id": "reports-casey", "former_staff_id": "reports-morgan", "assigned_by": "reports-avery", "assigned_at": 1899990500, "accepted_at": 1899990600},
+    {"id": "reports-light-assignment", "complaint_reference": "CMP-00000000000000000000000000000602", "staff_id": "reports-morgan", "assigned_by": "reports-avery", "assigned_at": 1899990400, "accepted_at": 1899990600},
+    {"id": "reports-shower-assignment", "complaint_reference": "CMP-00000000000000000000000000000603", "staff_id": "reports-casey", "assigned_by": "reports-avery", "assigned_at": 1899990400, "accepted_at": 1899990600},
+    {"id": "reports-radiator-assignment", "complaint_reference": "CMP-00000000000000000000000000000604", "staff_id": "reports-morgan", "assigned_by": "reports-avery", "assigned_at": 1899990400, "accepted_at": 1899990600},
+    {"id": "reports-pipe-assignment", "complaint_reference": "CMP-00000000000000000000000000000605", "staff_id": "reports-morgan", "assigned_by": "reports-avery", "assigned_at": 1899990400, "accepted_at": 1899990600, "ended_at": 1899996000},
+    {"id": "reports-drain-assignment", "complaint_reference": "CMP-00000000000000000000000000000606", "staff_id": "reports-morgan", "assigned_by": "reports-avery", "assigned_at": 1899990400, "accepted_at": 1899990600}
+  ],
+  "complaint_resolution": [
+    {"id": "reports-tap-resolution", "complaint_reference": "CMP-00000000000000000000000000000601", "assignment_id": "reports-tap-reassigned", "summary": "Replaced the tap washer.", "resolved_at": 1899998200, "response_expires_at": 1900084600},
+    {"id": "reports-light-resolution", "complaint_reference": "CMP-00000000000000000000000000000602", "assignment_id": "reports-light-assignment", "summary": "Replaced the fixture ballast.", "resolved_at": 1899999000, "response_expires_at": 1900085400},
+    {"id": "reports-shower-resolution", "complaint_reference": "CMP-00000000000000000000000000000603", "assignment_id": "reports-shower-assignment", "summary": "Replaced the valve cartridge.", "resolved_at": 1899995000, "response_expires_at": 1900081400},
+    {"id": "reports-radiator-resolution", "complaint_reference": "CMP-00000000000000000000000000000604", "assignment_id": "reports-radiator-assignment", "summary": "Bled the radiator and verified heat.", "resolved_at": 1899991800, "response_expires_at": 1900078200, "ended_at": 1899992000},
+    {"id": "reports-pipe-resolution", "complaint_reference": "CMP-00000000000000000000000000000605", "assignment_id": "reports-pipe-assignment", "summary": "Tightened the coupling.", "resolved_at": 1899992400, "response_expires_at": 1900078800, "ended_at": 1899996000}
+  ],
+  "complaint_workflow_event": [
+    {"id": "reports-tap-original", "complaint_reference": "CMP-00000000000000000000000000000601", "revision": 2, "actor_id": "reports-avery", "command": "assign", "occurred_at": 1899990400},
+    {"id": "reports-tap-reassigned", "complaint_reference": "CMP-00000000000000000000000000000601", "revision": 3, "actor_id": "reports-avery", "command": "reassign", "occurred_at": 1899990500, "reason": "Casey was available to take over."},
+    {"id": "reports-tap-resolution", "complaint_reference": "CMP-00000000000000000000000000000601", "revision": 6, "actor_id": "reports-casey", "command": "resolve", "occurred_at": 1899998200},
+    {"id": "reports-light-resolution", "complaint_reference": "CMP-00000000000000000000000000000602", "revision": 5, "actor_id": "reports-morgan", "command": "resolve", "occurred_at": 1899999000},
+    {"id": "reports-shower-resolution", "complaint_reference": "CMP-00000000000000000000000000000603", "revision": 5, "actor_id": "reports-casey", "command": "resolve", "occurred_at": 1899995000},
+    {"id": "reports-radiator-resolution", "complaint_reference": "CMP-00000000000000000000000000000604", "revision": 5, "actor_id": "reports-morgan", "command": "resolve", "occurred_at": 1899991800},
+    {"id": "reports-radiator-confirmed", "complaint_reference": "CMP-00000000000000000000000000000604", "revision": 6, "actor_id": "reports-ellis", "command": "confirm", "occurred_at": 1899992000},
+    {"id": "reports-pipe-resolution", "complaint_reference": "CMP-00000000000000000000000000000605", "revision": 5, "actor_id": "reports-morgan", "command": "resolve", "occurred_at": 1899992400},
+    {"id": "reports-pipe-reopened", "complaint_reference": "CMP-00000000000000000000000000000605", "revision": 6, "actor_id": "reports-ellis", "command": "more-work", "occurred_at": 1899996000, "reason": "The coupling still leaks."},
+    {"id": "reports-drain-held", "complaint_reference": "CMP-00000000000000000000000000000606", "revision": 5, "actor_id": "reports-morgan", "command": "hold", "occurred_at": 1899995400, "reason": "Waiting for a replacement grate."},
+    {"id": "reports-drain-override", "complaint_reference": "CMP-00000000000000000000000000000606", "revision": 6, "actor_id": "reports-avery", "command": "override-due", "occurred_at": 1899995600, "reason": "Extended the deadline for the replacement grate."},
+    {"id": "reports-light-duplicate-rejected", "complaint_reference": "CMP-00000000000000000000000000000607", "revision": 1, "actor_id": "reports-avery", "command": "reject", "occurred_at": 1899991000, "reason": "Duplicate of Hallway light."}
+  ],
+  "complaint_history": [
+    {"id": "reports-tap-submitted", "complaint_reference": "CMP-00000000000000000000000000000601", "actor_id": "reports-ellis", "to_status": "Submitted", "occurred_at": 1899990000},
+    {"id": "reports-tap-resolution", "complaint_reference": "CMP-00000000000000000000000000000601", "actor_id": "reports-casey", "from_status": "In Progress", "to_status": "Resolved", "occurred_at": 1899998200},
+    {"id": "reports-light-submitted", "complaint_reference": "CMP-00000000000000000000000000000602", "actor_id": "reports-robin", "to_status": "Submitted", "occurred_at": 1899990000},
+    {"id": "reports-light-resolution", "complaint_reference": "CMP-00000000000000000000000000000602", "actor_id": "reports-morgan", "from_status": "In Progress", "to_status": "Resolved", "occurred_at": 1899999000},
+    {"id": "reports-shower-submitted", "complaint_reference": "CMP-00000000000000000000000000000603", "actor_id": "reports-ellis", "to_status": "Submitted", "occurred_at": 1899990000},
+    {"id": "reports-shower-resolution", "complaint_reference": "CMP-00000000000000000000000000000603", "actor_id": "reports-casey", "from_status": "In Progress", "to_status": "Resolved", "occurred_at": 1899995000},
+    {"id": "reports-radiator-submitted", "complaint_reference": "CMP-00000000000000000000000000000604", "actor_id": "reports-avery", "to_status": "Submitted", "occurred_at": 1899990000},
+    {"id": "reports-radiator-resolution", "complaint_reference": "CMP-00000000000000000000000000000604", "actor_id": "reports-morgan", "from_status": "In Progress", "to_status": "Resolved", "occurred_at": 1899991800},
+    {"id": "reports-radiator-confirmed", "complaint_reference": "CMP-00000000000000000000000000000604", "actor_id": "reports-ellis", "from_status": "Resolved", "to_status": "Closed", "occurred_at": 1899992000},
+    {"id": "reports-pipe-submitted", "complaint_reference": "CMP-00000000000000000000000000000605", "actor_id": "reports-ellis", "to_status": "Submitted", "occurred_at": 1899990000},
+    {"id": "reports-pipe-resolution", "complaint_reference": "CMP-00000000000000000000000000000605", "actor_id": "reports-morgan", "from_status": "In Progress", "to_status": "Resolved", "occurred_at": 1899992400},
+    {"id": "reports-pipe-reopened", "complaint_reference": "CMP-00000000000000000000000000000605", "actor_id": "reports-ellis", "from_status": "Resolved", "to_status": "Under Review", "occurred_at": 1899996000},
+    {"id": "reports-drain-submitted", "complaint_reference": "CMP-00000000000000000000000000000606", "actor_id": "reports-ellis", "to_status": "Submitted", "occurred_at": 1899990000},
+    {"id": "reports-drain-held", "complaint_reference": "CMP-00000000000000000000000000000606", "actor_id": "reports-morgan", "from_status": "In Progress", "to_status": "On Hold", "occurred_at": 1899995400},
+    {"id": "reports-duplicate-submitted", "complaint_reference": "CMP-00000000000000000000000000000607", "actor_id": "reports-robin", "to_status": "Submitted", "occurred_at": 1899990000},
+    {"id": "reports-light-duplicate-rejected", "complaint_reference": "CMP-00000000000000000000000000000607", "actor_id": "reports-avery", "from_status": "Submitted", "to_status": "Rejected", "occurred_at": 1899991000}
+  ],
+  "audit_entry": [
+    {"id": "reports-drain-override-audit", "actor_id": "reports-avery", "action": "complaint.override-due", "target_type": "complaint", "target_id": "CMP-00000000000000000000000000000606", "occurred_at": 1899995600, "details": "{\"event_id\":\"reports-drain-override\",\"revision\":6,\"from_status\":\"On Hold\",\"to_status\":\"On Hold\",\"old_due_at\":1899997200,\"new_due_at\":1900000000}"}
+  ],
+  "staged_feedback": [
+    {"id": "reports-tap-feedback", "complaint_reference": "CMP-00000000000000000000000000000601", "resolution_id": "reports-tap-resolution", "resident_id": "reports-ellis", "rating": 4, "comment": "The tap no longer drips.", "created_at": 1899999200},
+    {"id": "reports-light-feedback", "complaint_reference": "CMP-00000000000000000000000000000602", "resolution_id": "reports-light-resolution", "resident_id": "reports-robin", "rating": 5, "comment": "The hallway light is steady again.", "created_at": 1899999600}
+  ],
+  "expected": {
+    "resident_feedback_journey": {
+      "eligible": ["CMP-00000000000000000000000000000601"],
+      "ineligible": ["CMP-00000000000000000000000000000602", "CMP-00000000000000000000000000000603"],
+      "submission": {"rating": 4, "comment": "The tap no longer drips."},
+      "closure_without_feedback": {"status": "Closed", "feedback_count": 0}
+    },
+    "reports": {
+      "complaint_summary": {"total": 7, "by_status": {"Resolved": 3, "Closed": 1, "Under Review": 1, "On Hold": 1, "Rejected": 1}},
+      "category": {"plumbing": 4, "electrical": 2, "reports-heating": 1},
+      "block_and_unit": {
+        "reports-north": {"total": 5, "by_unit": {"reports-north-unit": 5}},
+        "reports-south": {"total": 2, "by_unit": {"reports-south-unit": 2}}
+      },
+      "staff_performance": {
+        "reports-casey": {"completed": 2, "completed_resolution_ids": ["reports-tap-resolution", "reports-shower-resolution"], "rating_count": 1, "rating_total": 4, "feedback_ids": ["reports-tap-feedback"]},
+        "reports-morgan": {"completed": 2, "completed_resolution_ids": ["reports-light-resolution", "reports-radiator-resolution"], "rating_count": 1, "rating_total": 5, "feedback_ids": ["reports-light-feedback"]}
+      },
+      "resolution_time": {
+        "count": 4,
+        "average_seconds": 6000,
+        "seconds_by_resolution": {"reports-tap-resolution": 8200, "reports-light-resolution": 9000, "reports-shower-resolution": 5000, "reports-radiator-resolution": 1800}
+      },
+      "pending_and_overdue": {
+        "pending_count": 2,
+        "pending_complaints": ["CMP-00000000000000000000000000000605", "CMP-00000000000000000000000000000606"],
+        "overdue_count": 1,
+        "overdue_complaints": ["CMP-00000000000000000000000000000605"]
+      },
+      "resident_feedback": {"count": 2, "average_rating": 4.5, "feedback_ids": ["reports-tap-feedback", "reports-light-feedback"]}
+    },
+    "deadline_boundary": {
+      "complaint_reference": "CMP-00000000000000000000000000000606",
+      "observations": [
+        {"clock_unix_seconds": 1899997200, "complaint_pending": true, "complaint_overdue": false},
+        {"clock_unix_seconds": 1900000000, "complaint_pending": true, "complaint_overdue": false, "pending_count": 2, "overdue_count": 1},
+        {"clock_unix_seconds": 1900000001, "complaint_pending": true, "complaint_overdue": true, "pending_count": 2, "overdue_count": 2}
+      ]
+    }
+  }
+}
