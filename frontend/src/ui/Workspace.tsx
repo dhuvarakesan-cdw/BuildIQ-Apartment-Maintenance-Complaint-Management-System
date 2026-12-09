@@ -14,6 +14,7 @@ interface WorkspaceProps {
   roleLabel: string;
   onNavigate?(href: string): void;
   actions?: ReactNode;
+  notifications?: { href: string; unread: number | null };
   announcement?: string;
   children: ReactNode;
 }
@@ -34,7 +35,8 @@ function consumeHeadingDestination() {
 }
 
 export default function Workspace({
-  title, activeHref, focusKey = activeHref, groups, roleLabel, onNavigate, actions, announcement, children,
+  title, activeHref, focusKey = activeHref, groups, roleLabel, onNavigate, actions, notifications,
+  announcement, children,
 }: WorkspaceProps) {
   const [dark, setDark] = useState(false);
   const mainId = useId();
@@ -156,6 +158,17 @@ export default function Workspace({
             </ol>
           </nav>
           <div className="top-actions">
+            {notifications && <a className="button" href={notifications.href}
+              aria-current={activeHref === notifications.href ? 'page' : undefined}>
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"
+                fill="none" stroke="currentColor" strokeWidth="1.5">
+                <path d="M5 17h14l-2-3v-4a5 5 0 0 0-10 0v4l-2 3Zm5 3h4" />
+              </svg>{' '}
+              Notifications{' '}
+              <span className="badge" aria-live="polite" aria-atomic="true">
+                {notifications.unread === null ? 'Unread count unavailable' : `${notifications.unread} unread`}
+              </span>
+            </a>}
             <button
               className="button"
               type="button"

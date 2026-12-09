@@ -41,7 +41,7 @@ export async function seedIntake(...criteria: string[]) {
   const selected = new Set(criteria.flatMap((criterion) => data.scenarios[criterion]));
   const result = await run(join(e2eRoot, '.tmp/accounts-venv/bin/python'),
     ['support/intake_backend.py', ...criteria], e2eRoot,
-    { ...process.env, PYTHONPATH: projectRoot, PYTHONDONTWRITEBYTECODE: '1' });
+    { ...process.env, PYTHONPATH: join(projectRoot, 'backend'), PYTHONDONTWRITEBYTECODE: '1' });
   const passwords: Record<string, string> = JSON.parse(requireSuccess(result, 'Seed complaint intake records'));
 
   function pick<RecordType extends { id: string }>(records: RecordType[], id: string): RecordType {

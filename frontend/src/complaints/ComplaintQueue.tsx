@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { useAdminResource } from '../admin/data';
 import type { AdminApi } from '../auth/session';
+import { usePoll } from '../communication/poll';
 import { Badge, Panel, StatusRegion, TableRegion } from '../ui/primitives';
 import { complaintRoute, decodeComplaints, formatTime, intakeRoute, queuePath, queueStatuses } from './api';
 import type { QueueView } from './api';
@@ -10,7 +10,8 @@ export default function ComplaintQueue({ api, assisted, hasPendingIntake, staff 
 }) {
   const [view, setView] = useState<QueueView>('');
   const [status, setStatus] = useState('');
-  const { data, failed, reload } = useAdminResource(api, queuePath(overdue ? 'overdue' : view), decodeComplaints);
+  const path = queuePath(overdue ? 'overdue' : view);
+  const { data, failure, refresh } = usePoll(path, (signal) => api.json(path, decodeComplaints, { signal }));
   const entries = data?.filter((complaint) => !status || complaint.status === status);
   const staffTitle = overdue ? 'Overdue assignments' : 'My assignments';
   const label = staff ? staffTitle : assisted ? 'Complaint queue' : 'Complaint history';
@@ -44,13 +45,14 @@ export default function ComplaintQueue({ api, assisted, hasPendingIntake, staff 
           </select>
         </label>}
       </div>}
-      {failed ? (
+      {failure && (
         <div role="alert">
-          <p>Could not load complaints.</p>
-          <button className="button" type="button" onClick={reload}>Retry</button>
+          <p>{data ? 'Could not refresh complaints. Showing the last loaded results.' : 'Could not load complaints.'}</p>
+          <button className="button" type="button" onClick={refresh}>Retry</button>
         </div>
-      ) : !entries ? <StatusRegion>Loading {staff ? 'assignments' : 'complaints'}…</StatusRegion> : !entries.length ? (
-        <StatusRegion>{filtered ? 'No work matches this view.' : assisted
+      )}
+      {!entries ? (!failure && <StatusRegion>Loading {staff ? 'assignments' : 'complaints'}…</StatusRegion>) : !entries.length ? (
+        !failure && <StatusRegion>{filtered ? 'No work matches this view.' : assisted
           ? 'No complaints in the queue yet.' : 'You have not submitted any complaints yet.'}</StatusRegion>
       ) : (
         <TableRegion label={label}>
@@ -69,11 +71,13 @@ export default function ComplaintQueue({ api, assisted, hasPendingIntake, staff 
                 <td>{complaint.category}<br />{complaint.location}</td>
                 <td><Badge>{complaint.status}</Badge>
                   {complaint.declined && <> <Badge>Assignment declined</Badge></>}
-                  {complaint.responseExpired && <> <Badge>Response expired</Badge></>}
+                  {assisted && complaint.responseReviewRequired && <> <Badge>Response review required</Badge></>}
+                  {assisted && complaint.responseExpired && !complaint.responseReviewRequired
+                    && <> <Badge>Response expired</Badge></>}
                 </td>
                 <td>{complaint.priority}</td>
                 <td><time dateTime={new Date(time * 1000).toISOString()}>{formatTime(time)}</time>
-                  {due && (complaint.overdue || overdue || view === 'overdue') && <> <Badge>Overdue</Badge></>}
+                  {due && complaint.overdue && <> <Badge>Overdue</Badge></>}
                 </td>
               </tr>
             );

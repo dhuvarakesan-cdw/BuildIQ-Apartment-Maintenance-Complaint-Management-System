@@ -8,3 +8,5 @@ export const intakeURL = 'http://127.0.0.1:4174';
 export const intakeApiURL = 'http://127.0.0.1:4183';
 export const workflowURL = 'http://127.0.0.1:4175';
 export const workflowApiURL = 'http://127.0.0.1:4185';
+export const alertsURL = 'http://127.0.0.1:4176';
+export const alertsApiURL = 'http://127.0.0.1:4186';

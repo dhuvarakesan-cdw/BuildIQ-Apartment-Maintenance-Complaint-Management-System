@@ -11,6 +11,10 @@ export type Event = {
   duration_ms: number;
   correlation_id: string;
   status?: number;
+  job_id?: number;
+  previous_success_age_seconds?: number | null;
+  overdue_lag_seconds?: number | null;
+  response_lag_seconds?: number | null;
 };
 
 export function events(log: string): Event[] {
@@ -25,15 +29,30 @@ export function expectSafeTelemetry(records: Event[], forbidden: string[]) {
       keys.push('status');
       expect(record.status).toBe(200);
     }
+    if (record.event === 'scheduler_job') {
+      keys.push('job_id');
+      expect(record.job_id).toBe(1);
+      const durations = [
+        'previous_success_age_seconds', 'overdue_lag_seconds', 'response_lag_seconds',
+      ] as const;
+      for (const duration of durations) {
+        keys.push(duration);
+        if (record[duration] !== null) {
+          expect(typeof record[duration]).toBe('number');
+          expect(record[duration]).toBeGreaterThanOrEqual(0);
+        }
+      }
+    }
     expect(Object.keys(record).sort()).toEqual(keys.sort());
-    expect(record.event).toMatch(/^(verify|restore|api_schema_preflight|api_startup|request|scheduler_tick)$/);
+    expect(record.event).toMatch(/^(verify|restore|api_schema_preflight|api_startup|request|scheduler_tick|scheduler_job)$/);
     expect(record.outcome).toMatch(/^(ok|error)$/);
     expect(Number.isFinite(Date.parse(record.timestamp))).toBe(true);
     expect(typeof record.duration_ms).toBe('number');
     expect(record.duration_ms).toBeGreaterThanOrEqual(0);
     expect(record.correlation_id).toMatch(/^[a-f0-9]{32}$/);
   }
-  expect(new Set(records.map((event) => event.correlation_id)).size).toBe(records.length);
+  const rootEvents = records.filter(({ event }) => event !== 'scheduler_job');
+  expect(new Set(rootEvents.map((event) => event.correlation_id)).size).toBe(rootEvents.length);
   for (const value of forbidden) expect(JSON.stringify(records)).not.toContain(value);
 }
 
