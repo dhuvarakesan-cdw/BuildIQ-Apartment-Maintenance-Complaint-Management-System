@@ -1,0 +1,215 @@
+{
+  "scenarios": {
+    "FAC-001": [
+      "dashboard-avery", "dashboard-ellis", "dashboard-robin", "dashboard-morgan", "dashboard-casey",
+      "plumbing", "electrical", "parking",
+      "CMP-00000000000000000000000000000501", "CMP-00000000000000000000000000000502",
+      "CMP-00000000000000000000000000000503", "CMP-00000000000000000000000000000504",
+      "CMP-00000000000000000000000000000505", "CMP-00000000000000000000000000000506",
+      "CMP-00000000000000000000000000000507", "CMP-00000000000000000000000000000508",
+      "CMP-00000000000000000000000000000509"
+    ],
+    "FAC-002": [
+      "dashboard-avery", "dashboard-ellis", "dashboard-robin", "dashboard-morgan", "dashboard-casey", "dashboard-unit-201",
+      "CMP-00000000000000000000000000000501", "CMP-00000000000000000000000000000502",
+      "CMP-00000000000000000000000000000503", "CMP-00000000000000000000000000000504",
+      "CMP-00000000000000000000000000000505", "CMP-00000000000000000000000000000506",
+      "CMP-00000000000000000000000000000507", "CMP-00000000000000000000000000000508",
+      "CMP-00000000000000000000000000000509", "dashboard-drain-shared-note", "dashboard-drain-internal-note",
+      "dashboard-pipe-reopened"
+    ],
+    "FAC-003": [
+      "dashboard-avery", "dashboard-ellis", "dashboard-robin", "dashboard-morgan", "dashboard-casey",
+      "CMP-00000000000000000000000000000502", "CMP-00000000000000000000000000000503",
+      "CMP-00000000000000000000000000000504", "CMP-00000000000000000000000000000505",
+      "CMP-00000000000000000000000000000506", "CMP-00000000000000000000000000000507",
+      "CMP-00000000000000000000000000000508", "dashboard-switch-former", "dashboard-switch-current", "dashboard-pipe-former"
+    ],
+    "FAC-004": [
+      "dashboard-avery", "dashboard-ellis", "dashboard-robin", "dashboard-morgan", "dashboard-casey",
+      "CMP-00000000000000000000000000000506"
+    ]
+  },
+  "test_setup": {
+    "wall_clock_unix_seconds": 1796724000,
+    "override_workflow_clock_dependency": "api.complaint_policy.get_workflow_clock",
+    "upsert_launch_categories": true,
+    "generate_passwords_at_setup_for": ["dashboard-avery", "dashboard-ellis", "dashboard-robin", "dashboard-morgan", "dashboard-casey"],
+    "empty_dashboard_accounts": ["dashboard-avery", "dashboard-ellis", "dashboard-morgan"]
+  },
+  "expected": {
+    "admin": {
+      "dashboard-avery": { "total": 9, "pending": 4, "in_progress": 2, "resolved": 2, "overdue": 1 }
+    },
+    "resident": {
+      "dashboard-ellis": { "total_submitted": 5, "open": 3, "in_progress": 1, "resolved": 1 },
+      "dashboard-robin": { "total_submitted": 4, "open": 3, "in_progress": 1, "resolved": 1 }
+    },
+    "staff": {
+      "dashboard-morgan": { "assigned": 3, "pending": 1, "in_progress": 1, "completed": 1, "overdue": 1 },
+      "dashboard-casey": { "assigned": 3, "pending": 1, "in_progress": 1, "completed": 1, "overdue": 0 }
+    },
+    "category_counts": { "plumbing": 4, "electrical": 4, "parking": 0 },
+    "staff_workload": { "dashboard-morgan": 2, "dashboard-casey": 2 },
+    "deadline_boundary": {
+      "complaint_reference": "CMP-00000000000000000000000000000505",
+      "at_deadline_unix_seconds": 1796724000,
+      "after_deadline_unix_seconds": 1796724001,
+      "staff_id": "dashboard-casey",
+      "staff_overdue_at_deadline": 0,
+      "staff_overdue_after_deadline": 1
+    },
+    "drain_recent_update": {
+      "complaint_reference": "CMP-00000000000000000000000000000506",
+      "resident_updated_at": 1796723800,
+      "staff_updated_at": 1796723900
+    }
+  },
+  "building": [
+    { "id": "dashboard-maple", "name": "Maple Court" }
+  ],
+  "block": [
+    { "id": "dashboard-north", "building_id": "dashboard-maple", "name": "North" }
+  ],
+  "floor": [
+    { "id": "dashboard-second", "block_id": "dashboard-north", "number": "2" }
+  ],
+  "unit": [
+    { "id": "dashboard-unit-201", "floor_id": "dashboard-second", "number": "201", "occupancy_state": "occupied" }
+  ],
+  "account": [
+    { "id": "dashboard-avery", "name": "Avery Moss", "email": "dashboard.avery@example.com", "role": "admin", "state": "active", "onboarding_approved": true, "activated_at": 1796700000 },
+    { "id": "dashboard-ellis", "name": "Ellis Park", "email": "dashboard.ellis@example.com", "role": "resident", "state": "active", "onboarding_approved": false, "activated_at": 1796700000 },
+    { "id": "dashboard-robin", "name": "Robin Vale", "email": "dashboard.robin@example.com", "role": "resident", "state": "active", "onboarding_approved": false, "activated_at": 1796700000 },
+    { "id": "dashboard-morgan", "name": "Morgan Lee", "email": "dashboard.morgan@example.com", "role": "staff", "state": "active", "onboarding_approved": true, "activated_at": 1796700000 },
+    { "id": "dashboard-casey", "name": "Casey Reed", "email": "dashboard.casey@example.com", "role": "staff", "state": "active", "onboarding_approved": true, "activated_at": 1796700000 }
+  ],
+  "resident_occupancy": [
+    { "id": "dashboard-ellis-occupancy", "account_id": "dashboard-ellis", "unit_id": "dashboard-unit-201", "verified_by": "dashboard-avery", "verified_at": 1796700100 },
+    { "id": "dashboard-robin-occupancy", "account_id": "dashboard-robin", "unit_id": "dashboard-unit-201", "verified_by": "dashboard-avery", "verified_at": 1796700100 }
+  ],
+  "staff_profile": [
+    { "account_id": "dashboard-morgan", "skills": "[\"Plumbing\",\"Electrical\"]", "responsibilities": "Drains and common area fixtures", "available": true },
+    { "account_id": "dashboard-casey", "skills": "[\"Electrical\",\"Plumbing\"]", "responsibilities": "Lighting and unit fixtures", "available": true }
+  ],
+  "maintenance_category": [
+    { "id": "plumbing", "name": "Plumbing", "active": true },
+    { "id": "electrical", "name": "Electrical", "active": true },
+    { "id": "parking", "name": "Parking", "active": true }
+  ],
+  "maintenance_priority": [
+    { "id": "dashboard-normal", "name": "Normal", "active": true, "target_seconds": 7200 },
+    { "id": "dashboard-urgent", "name": "Urgent", "active": true, "target_seconds": 3600 }
+  ],
+  "complaint": [
+    {
+      "reference": "CMP-00000000000000000000000000000501", "subject_id": "dashboard-ellis", "submitted_by": "dashboard-ellis",
+      "unit_id": "dashboard-unit-201", "channel": "Portal", "title": "Laundry tap", "description": "Water drips from the tap.",
+      "location": "Laundry room", "category_id": "plumbing", "category_name": "Plumbing", "priority_id": "dashboard-normal",
+      "priority_name": "Normal", "target_seconds": 7200, "submitted_at": 1796720000, "due_at": 1796727200, "status": "Submitted"
+    },
+    {
+      "reference": "CMP-00000000000000000000000000000502", "subject_id": "dashboard-robin", "submitted_by": "dashboard-robin",
+      "unit_id": "dashboard-unit-201", "channel": "Portal", "title": "Basement pipe", "description": "Water collects beneath a pipe joint.",
+      "location": "Basement", "category_id": "plumbing", "category_name": "Plumbing", "priority_id": "dashboard-normal",
+      "priority_name": "Normal", "target_seconds": 7200, "submitted_at": 1796720100, "due_at": 1796727300, "status": "Under Review"
+    },
+    {
+      "reference": "CMP-00000000000000000000000000000503", "subject_id": "dashboard-ellis", "submitted_by": "dashboard-ellis",
+      "unit_id": "dashboard-unit-201", "channel": "Portal", "title": "Entry buzzer", "description": "The buzzer does not sound.",
+      "location": "Building entrance", "category_id": "electrical", "category_name": "Electrical", "priority_id": "dashboard-normal",
+      "priority_name": "Normal", "target_seconds": 7200, "submitted_at": 1796720200, "due_at": 1796727400, "status": "Assigned"
+    },
+    {
+      "reference": "CMP-00000000000000000000000000000504", "subject_id": "dashboard-robin", "submitted_by": "dashboard-avery",
+      "unit_id": "dashboard-unit-201", "channel": "Phone", "title": "Stairwell switch", "description": "The switch does not turn on the light.",
+      "location": "North stairwell", "category_id": "electrical", "category_name": "Electrical", "priority_id": "dashboard-normal",
+      "priority_name": "Normal", "target_seconds": 7200, "submitted_at": 1796720300, "due_at": 1796727500, "status": "Accepted"
+    },
+    {
+      "reference": "CMP-00000000000000000000000000000505", "subject_id": "dashboard-robin", "submitted_by": "dashboard-robin",
+      "unit_id": "dashboard-unit-201", "channel": "Portal", "title": "Garage lighting", "description": "Both lights near the ramp are out.",
+      "location": "Garage ramp", "category_id": "electrical", "category_name": "Electrical", "priority_id": "dashboard-urgent",
+      "priority_name": "Urgent", "target_seconds": 3600, "submitted_at": 1796720400, "due_at": 1796724000, "status": "In Progress"
+    },
+    {
+      "reference": "CMP-00000000000000000000000000000506", "subject_id": "dashboard-ellis", "submitted_by": "dashboard-avery",
+      "unit_id": "dashboard-unit-201", "channel": "In person", "title": "Courtyard drain", "description": "Rainwater pools over the drain.",
+      "location": "Courtyard", "category_id": "plumbing", "category_name": "Plumbing", "priority_id": "dashboard-urgent",
+      "priority_name": "Urgent", "target_seconds": 3600, "submitted_at": 1796720350, "due_at": 1796723950, "status": "On Hold"
+    },
+    {
+      "reference": "CMP-00000000000000000000000000000507", "subject_id": "dashboard-robin", "submitted_by": "dashboard-avery",
+      "unit_id": "dashboard-unit-201", "channel": "In person", "title": "Kitchen tap", "description": "The handle is loose.",
+      "location": "Kitchen", "category_id": "plumbing", "category_name": "Plumbing", "priority_id": "dashboard-normal",
+      "priority_name": "Normal", "target_seconds": 7200, "submitted_at": 1796720500, "due_at": 1796727700, "status": "Resolved"
+    },
+    {
+      "reference": "CMP-00000000000000000000000000000508", "subject_id": "dashboard-ellis", "submitted_by": "dashboard-ellis",
+      "unit_id": "dashboard-unit-201", "channel": "Portal", "title": "Hallway lights", "description": "The ceiling fixtures flicker.",
+      "location": "Second floor hallway", "category_id": "electrical", "category_name": "Electrical", "priority_id": "dashboard-normal",
+      "priority_name": "Normal", "target_seconds": 7200, "submitted_at": 1796720600, "due_at": 1796727800, "status": "Closed"
+    },
+    {
+      "reference": "CMP-00000000000000000000000000000509", "subject_id": "dashboard-ellis", "submitted_by": "dashboard-ellis",
+      "unit_id": "dashboard-unit-201", "channel": "Portal", "title": "Spare tap", "description": "A second report describes the same laundry leak.",
+      "location": "Laundry room", "category_id": "plumbing", "category_name": "Plumbing", "priority_id": "dashboard-normal",
+      "priority_name": "Normal", "target_seconds": 7200, "submitted_at": 1796720700, "due_at": 1796727900, "status": "Rejected"
+    }
+  ],
+  "complaint_workflow": [
+    { "complaint_reference": "CMP-00000000000000000000000000000502", "revision": 6, "updated_at": 1796723850 },
+    { "complaint_reference": "CMP-00000000000000000000000000000503", "revision": 2, "updated_at": 1796720240 },
+    { "complaint_reference": "CMP-00000000000000000000000000000504", "revision": 4, "updated_at": 1796720550 },
+    { "complaint_reference": "CMP-00000000000000000000000000000505", "revision": 4, "updated_at": 1796720650 },
+    { "complaint_reference": "CMP-00000000000000000000000000000506", "revision": 7, "updated_at": 1796723900 },
+    { "complaint_reference": "CMP-00000000000000000000000000000507", "revision": 5, "updated_at": 1796723650 },
+    { "complaint_reference": "CMP-00000000000000000000000000000508", "revision": 6, "updated_at": 1796723700 },
+    { "complaint_reference": "CMP-00000000000000000000000000000509", "revision": 1, "updated_at": 1796720750 }
+  ],
+  "complaint_assignment": [
+    { "id": "dashboard-pipe-former", "complaint_reference": "CMP-00000000000000000000000000000502", "staff_id": "dashboard-casey", "assigned_by": "dashboard-avery", "assigned_at": 1796720140, "accepted_at": 1796720160, "ended_at": 1796723850 },
+    { "id": "dashboard-buzzer-current", "complaint_reference": "CMP-00000000000000000000000000000503", "staff_id": "dashboard-morgan", "assigned_by": "dashboard-avery", "assigned_at": 1796720240 },
+    { "id": "dashboard-switch-former", "complaint_reference": "CMP-00000000000000000000000000000504", "staff_id": "dashboard-morgan", "assigned_by": "dashboard-avery", "assigned_at": 1796720340, "ended_at": 1796720520 },
+    { "id": "dashboard-switch-current", "complaint_reference": "CMP-00000000000000000000000000000504", "staff_id": "dashboard-casey", "former_staff_id": "dashboard-morgan", "assigned_by": "dashboard-avery", "assigned_at": 1796720520, "accepted_at": 1796720550 },
+    { "id": "dashboard-garage-current", "complaint_reference": "CMP-00000000000000000000000000000505", "staff_id": "dashboard-casey", "assigned_by": "dashboard-avery", "assigned_at": 1796720440, "accepted_at": 1796720460 },
+    { "id": "dashboard-drain-current", "complaint_reference": "CMP-00000000000000000000000000000506", "staff_id": "dashboard-morgan", "assigned_by": "dashboard-avery", "assigned_at": 1796720390, "accepted_at": 1796720410 },
+    { "id": "dashboard-kitchen-current", "complaint_reference": "CMP-00000000000000000000000000000507", "staff_id": "dashboard-casey", "assigned_by": "dashboard-avery", "assigned_at": 1796720540, "accepted_at": 1796720560 },
+    { "id": "dashboard-hall-current", "complaint_reference": "CMP-00000000000000000000000000000508", "staff_id": "dashboard-morgan", "assigned_by": "dashboard-avery", "assigned_at": 1796720640, "accepted_at": 1796720660 }
+  ],
+  "complaint_resolution": [
+    { "id": "dashboard-pipe-retired-resolution", "complaint_reference": "CMP-00000000000000000000000000000502", "assignment_id": "dashboard-pipe-former", "summary": "Tightened the pipe joint.", "resolved_at": 1796722000, "response_expires_at": 1796808400, "ended_at": 1796723850 },
+    { "id": "dashboard-kitchen-resolution", "complaint_reference": "CMP-00000000000000000000000000000507", "assignment_id": "dashboard-kitchen-current", "summary": "Secured the tap handle.", "resolved_at": 1796723650, "response_expires_at": 1796810050 },
+    { "id": "dashboard-hall-resolution", "complaint_reference": "CMP-00000000000000000000000000000508", "assignment_id": "dashboard-hall-current", "summary": "Replaced the faulty light drivers.", "resolved_at": 1796723600, "response_expires_at": 1796810000, "ended_at": 1796723700 }
+  ],
+  "complaint_history": [
+    { "id": "dashboard-laundry-submitted", "complaint_reference": "CMP-00000000000000000000000000000501", "actor_id": "dashboard-ellis", "to_status": "Submitted", "occurred_at": 1796720000 },
+    { "id": "dashboard-pipe-submitted", "complaint_reference": "CMP-00000000000000000000000000000502", "actor_id": "dashboard-robin", "to_status": "Submitted", "occurred_at": 1796720100 },
+    { "id": "dashboard-pipe-resolved", "complaint_reference": "CMP-00000000000000000000000000000502", "actor_id": "dashboard-casey", "from_status": "In Progress", "to_status": "Resolved", "occurred_at": 1796722000 },
+    { "id": "dashboard-pipe-reopened", "complaint_reference": "CMP-00000000000000000000000000000502", "actor_id": "dashboard-robin", "from_status": "Resolved", "to_status": "Under Review", "occurred_at": 1796723850 },
+    { "id": "dashboard-buzzer-submitted", "complaint_reference": "CMP-00000000000000000000000000000503", "actor_id": "dashboard-ellis", "to_status": "Submitted", "occurred_at": 1796720200 },
+    { "id": "dashboard-buzzer-assigned", "complaint_reference": "CMP-00000000000000000000000000000503", "actor_id": "dashboard-avery", "from_status": "Under Review", "to_status": "Assigned", "occurred_at": 1796720240 },
+    { "id": "dashboard-switch-submitted", "complaint_reference": "CMP-00000000000000000000000000000504", "actor_id": "dashboard-avery", "to_status": "Submitted", "occurred_at": 1796720300 },
+    { "id": "dashboard-switch-accepted", "complaint_reference": "CMP-00000000000000000000000000000504", "actor_id": "dashboard-casey", "from_status": "Assigned", "to_status": "Accepted", "occurred_at": 1796720550 },
+    { "id": "dashboard-garage-submitted", "complaint_reference": "CMP-00000000000000000000000000000505", "actor_id": "dashboard-robin", "to_status": "Submitted", "occurred_at": 1796720400 },
+    { "id": "dashboard-garage-started", "complaint_reference": "CMP-00000000000000000000000000000505", "actor_id": "dashboard-casey", "from_status": "Accepted", "to_status": "In Progress", "occurred_at": 1796720650 },
+    { "id": "dashboard-drain-submitted", "complaint_reference": "CMP-00000000000000000000000000000506", "actor_id": "dashboard-avery", "to_status": "Submitted", "occurred_at": 1796720350 },
+    { "id": "dashboard-drain-held", "complaint_reference": "CMP-00000000000000000000000000000506", "actor_id": "dashboard-morgan", "from_status": "In Progress", "to_status": "On Hold", "occurred_at": 1796723600 },
+    { "id": "dashboard-kitchen-submitted", "complaint_reference": "CMP-00000000000000000000000000000507", "actor_id": "dashboard-avery", "to_status": "Submitted", "occurred_at": 1796720500 },
+    { "id": "dashboard-kitchen-resolved", "complaint_reference": "CMP-00000000000000000000000000000507", "actor_id": "dashboard-casey", "from_status": "In Progress", "to_status": "Resolved", "occurred_at": 1796723650 },
+    { "id": "dashboard-hall-submitted", "complaint_reference": "CMP-00000000000000000000000000000508", "actor_id": "dashboard-ellis", "to_status": "Submitted", "occurred_at": 1796720600 },
+    { "id": "dashboard-hall-resolved", "complaint_reference": "CMP-00000000000000000000000000000508", "actor_id": "dashboard-morgan", "from_status": "In Progress", "to_status": "Resolved", "occurred_at": 1796723600 },
+    { "id": "dashboard-hall-closed", "complaint_reference": "CMP-00000000000000000000000000000508", "actor_id": "dashboard-ellis", "from_status": "Resolved", "to_status": "Closed", "occurred_at": 1796723700 },
+    { "id": "dashboard-spare-submitted", "complaint_reference": "CMP-00000000000000000000000000000509", "actor_id": "dashboard-ellis", "to_status": "Submitted", "occurred_at": 1796720700 },
+    { "id": "dashboard-spare-rejected", "complaint_reference": "CMP-00000000000000000000000000000509", "actor_id": "dashboard-avery", "from_status": "Submitted", "to_status": "Rejected", "occurred_at": 1796720750 }
+  ],
+  "complaint_workflow_event": [
+    { "id": "dashboard-pipe-more-work", "complaint_reference": "CMP-00000000000000000000000000000502", "revision": 6, "actor_id": "dashboard-robin", "command": "more-work", "occurred_at": 1796723850, "reason": "The joint is leaking again." },
+    { "id": "dashboard-buzzer-assign", "complaint_reference": "CMP-00000000000000000000000000000503", "revision": 2, "actor_id": "dashboard-avery", "command": "assign", "occurred_at": 1796720240 },
+    { "id": "dashboard-switch-reassign", "complaint_reference": "CMP-00000000000000000000000000000504", "revision": 3, "actor_id": "dashboard-avery", "command": "reassign", "occurred_at": 1796720520, "reason": "Casey took over the stairwell work." },
+    { "id": "dashboard-drain-hold", "complaint_reference": "CMP-00000000000000000000000000000506", "revision": 5, "actor_id": "dashboard-morgan", "command": "hold", "occurred_at": 1796723600, "reason": "Waiting for a replacement grate." },
+    { "id": "dashboard-drain-shared-note", "complaint_reference": "CMP-00000000000000000000000000000506", "revision": 6, "actor_id": "dashboard-morgan", "command": "progress-note", "occurred_at": 1796723800, "note": "A replacement grate is on order.", "note_shared": true },
+    { "id": "dashboard-drain-internal-note", "complaint_reference": "CMP-00000000000000000000000000000506", "revision": 7, "actor_id": "dashboard-morgan", "command": "progress-note", "occurred_at": 1796723900, "note": "Confirm the supplier order with purchasing.", "note_shared": false },
+    { "id": "dashboard-spare-reject", "complaint_reference": "CMP-00000000000000000000000000000509", "revision": 1, "actor_id": "dashboard-avery", "command": "reject", "occurred_at": 1796720750, "reason": "Duplicate of the Laundry tap complaint." }
+  ]
+}
