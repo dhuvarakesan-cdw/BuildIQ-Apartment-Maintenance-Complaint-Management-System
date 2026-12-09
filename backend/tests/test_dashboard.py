@@ -25,6 +25,8 @@ async def _seed_dashboard(api: WorkflowAPI) -> None:
         ("declined", "other", "Portal", "Assigned", 50, 50),
         ("reopened", "resident", "Portal", "Under Review", 5, 150),
         ("plain", "other", "Portal", "Submitted", 50, 150),
+        ("resolved", "other", "Portal", "Resolved", 15, 30),
+        ("working", "other", "In person", "In Progress", 25, 101),
     )
     async with api.database.transaction(write=True) as connection:
         await connection.exec_driver_sql("""
@@ -33,14 +35,18 @@ async def _seed_dashboard(api: WorkflowAPI) -> None:
         """)
         for ref, subject, channel, status, submitted, due in records:
             submitter = subject if channel == "Portal" else "admin"
+            category = (
+                "electrical" if ref in {"rejected", "resolved", "working"}
+                else "plumbing"
+            )
             await connection.exec_driver_sql("""
                 INSERT INTO complaint VALUES (
                     ?, ?, ?, 'unit', ?, ?, 'Private description', 'Kitchen',
-                    'plumbing', 'Previous label', 'priority', 'Test target',
+                    ?, 'Previous label', 'priority', 'Test target',
                     3600, ?, ?, ?
                 )
-            """, (ref, subject, submitter, channel, ref, base + submitted,
-                  base + due, status))
+            """, (ref, subject, submitter, channel, ref, category,
+                  base + submitted, base + due, status))
         await connection.exec_driver_sql("""
             INSERT INTO complaint_assignment (
                 id, complaint_reference, staff_id, assigned_by, assigned_at,
@@ -56,6 +62,8 @@ async def _seed_dashboard(api: WorkflowAPI) -> None:
              "Declined"),
             ("reopened", "reopened", "first", base + 6, base + 85, None,
              None),
+            ("resolved", "resolved", "first", base + 16, None, None, None),
+            ("working", "working", "second", base + 26, None, None, None),
         ])
         await connection.exec_driver_sql("""
             INSERT INTO complaint_history VALUES (?, ?, ?, ?, ?, ?)
@@ -67,6 +75,10 @@ async def _seed_dashboard(api: WorkflowAPI) -> None:
              base + 83),
             ("reopened", "reopened", "resident", "Resolved", "Under Review",
              base + 85),
+            ("resolved-current", "resolved", "first", "In Progress",
+             "Resolved", base + 81),
+            ("working", "working", "second", "Accepted", "In Progress",
+             base + 45),
         ])
         await connection.exec_driver_sql("""
             INSERT INTO complaint_workflow_event (
@@ -94,14 +106,14 @@ def _references(view: dict) -> list[str]:
 
 @pytest.mark.anyio
 async def test_dashboard_reconciles_scoped_snapshot(api: WorkflowAPI) -> None:
-    """FEAT-005 / TASK-001 / AC-001: reconcile scoped totals and rows."""
+    """FEAT-005 / TASK-003 / AC-003: Reconcile scoped totals and rows."""
     await _seed_dashboard(api)
     api.now = SUBMITTED_AT + 100
     initial = api.path.rsplit("/", 1)[-1]
     views = {}
     for actor, role in (
         ("admin", "admin"), ("owner", "resident"), ("first", "staff"),
-        ("second", "staff"),
+        ("second", "staff"), ("other", "resident"),
     ):
         response = await api.get(actor, f"{_DASHBOARD}?role=admin")
         _CHECK.assertEqual(response.status_code, 200, response.text)
@@ -122,15 +134,15 @@ async def test_dashboard_reconciles_scoped_snapshot(api: WorkflowAPI) -> None:
 
     admin = views["admin"]
     _CHECK.assertEqual(_counts(admin), {
-        "total": 9, "pending": 6, "in_progress": 1, "resolved": 1,
+        "total": 11, "pending": 6, "in_progress": 2, "resolved": 2,
         "overdue": 3,
     })
     _CHECK.assertEqual(_references(admin), [
-        "plain", "declined", "moved", "closed", "accepted",
+        "plain", "declined", "moved", "closed", "working",
     ])
     _CHECK.assertEqual(admin["staff_workload"], [
         {"staff_id": "first", "name": "first", "active_count": 2},
-        {"staff_id": "second", "name": "second", "active_count": 1},
+        {"staff_id": "second", "name": "second", "active_count": 2},
     ])
     profiles = await api.get("admin", "/api/v1/admin/maintenance/staff")
     _CHECK.assertEqual(profiles.status_code, 200, profiles.text)
@@ -143,7 +155,11 @@ async def test_dashboard_reconciles_scoped_snapshot(api: WorkflowAPI) -> None:
     _CHECK.assertEqual(groups["plumbing"], {
         "category_id": "plumbing", "name": "Current plumbing", "count": 8,
     })
-    _CHECK.assertEqual(sum(row["count"] for row in groups.values()), 8)
+    _CHECK.assertEqual(groups["electrical"], {
+        "category_id": "electrical", "name": "Electrical", "count": 2,
+    })
+    _CHECK.assertEqual(groups["parking"]["count"], 0)
+    _CHECK.assertEqual(sum(row["count"] for row in groups.values()), 10)
 
     owner = views["owner"]
     _CHECK.assertEqual(_counts(owner), {
@@ -159,19 +175,82 @@ async def test_dashboard_reconciles_scoped_snapshot(api: WorkflowAPI) -> None:
     })
     _CHECK.assertEqual(owner["recent"][3]["updated_at"], SUBMITTED_AT + 20)
 
+    other = views["other"]
+    _CHECK.assertEqual(_counts(other), {
+        "total_submitted": 5, "open": 4, "in_progress": 1, "resolved": 1,
+    })
+    _CHECK.assertEqual(_references(other), [
+        "resolved", "plain", "declined", "working", "moved",
+    ])
+
     first = views["first"]
     _CHECK.assertEqual(_counts(first), {
-        "assigned": 3, "pending": 1, "in_progress": 1, "completed": 1,
+        "assigned": 4, "pending": 1, "in_progress": 1, "completed": 2,
         "overdue": 1,
     })
-    _CHECK.assertEqual(_references(first), ["accepted", "held", "closed"])
+    _CHECK.assertEqual(_references(first), [
+        "accepted", "resolved", "held", "closed",
+    ])
     second = views["second"]
     _CHECK.assertEqual(_counts(second), {
-        "assigned": 1, "pending": 1, "in_progress": 0, "completed": 0,
+        "assigned": 2, "pending": 1, "in_progress": 1, "completed": 0,
         "overdue": 1,
     })
-    _CHECK.assertEqual(_references(second), ["moved"])
+    _CHECK.assertEqual(_references(second), ["moved", "working"])
     _CHECK.assertEqual(second["recent"][0]["updated_at"], SUBMITTED_AT + 75)
+
+
+@pytest.mark.anyio
+async def test_dashboard_due_override_moves_overdue_boundary(
+    api: WorkflowAPI,
+) -> None:
+    """FEAT-005 / TASK-003 / AC-003: Track held work across due dates."""
+    await start_complaint(api)
+    held = await succeeds(api, "first", "hold", 4, reason="Awaiting parts")
+    old_due = held["due_at"]
+    new_due = old_due + 100
+    reference = api.path.rsplit("/", 1)[-1]
+
+    async def check_dashboards(due_at: int, overdue: int) -> None:
+        for actor in ("admin", "first", "owner"):
+            response = await api.get(actor, _DASHBOARD)
+            _CHECK.assertEqual(response.status_code, 200, response.text)
+            view = response.json()
+            counts = _counts(view)
+            _CHECK.assertEqual(counts["in_progress"], 1)
+            if actor == "owner":
+                _CHECK.assertNotIn("overdue", counts)
+                _CHECK.assertEqual(counts["open"], 1)
+            else:
+                _CHECK.assertEqual(counts["overdue"], overdue)
+            _CHECK.assertEqual(_references(view), [reference])
+            _CHECK.assertEqual(view["recent"][0]["status"], "On Hold")
+            _CHECK.assertEqual(view["recent"][0]["due_at"], due_at)
+
+    api.now = old_due
+    await check_dashboards(old_due, overdue=0)
+    api.now = old_due + 1
+    await check_dashboards(old_due, overdue=1)
+
+    await succeeds(api, "admin", "override-due", 5, due_at=new_due,
+                   reason="Parts delivery delayed")
+    await check_dashboards(new_due, overdue=0)
+    api.now = new_due + 1
+    await check_dashboards(new_due, overdue=1)
+
+
+@pytest.mark.anyio
+async def test_dashboard_empty_for_resident_sharing_unit(
+    api: WorkflowAPI,
+) -> None:
+    """FEAT-005 / TASK-003 / AC-003: Exclude a unit-mate's complaint."""
+    response = await api.get("other", _DASHBOARD)
+    _CHECK.assertEqual(response.status_code, 200, response.text)
+    view = response.json()
+    _CHECK.assertEqual(_counts(view), {
+        "total_submitted": 0, "open": 0, "in_progress": 0, "resolved": 0,
+    })
+    _CHECK.assertEqual(_references(view), [])
 
 
 @pytest.mark.anyio
