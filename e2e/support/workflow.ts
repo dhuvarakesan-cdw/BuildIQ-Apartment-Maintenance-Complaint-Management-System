@@ -48,8 +48,8 @@ export const actionPath = (reference: string, command: string) => `${detailPath(
 export const responseWindow = data.test_setup.response_window_seconds;
 
 async function databaseCommand<Result>(operation: string, value: string): Promise<Result> {
-  const result = await run(join(tmpRoot, 'workflow-venv/bin/python'), ['support/workflow_backend.py', operation, value],
-    e2eRoot, { ...process.env, PYTHONPATH: projectRoot, PYTHONDONTWRITEBYTECODE: '1' });
+  const result = await run(join(tmpRoot, 'accounts-venv/bin/python'), ['support/workflow_backend.py', operation, value],
+    e2eRoot, { ...process.env, PYTHONPATH: join(projectRoot, 'backend'), PYTHONDONTWRITEBYTECODE: '1' });
   return JSON.parse(requireSuccess(result, `Workflow database ${operation}: ${value}`));
 }
 

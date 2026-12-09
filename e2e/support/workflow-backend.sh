@@ -1,16 +1,8 @@
 set -eu
 cd "$(dirname "$0")/.."
-mkdir -p .tmp
-venv=.tmp/workflow-venv
-if [ ! -x "$venv/bin/python" ]; then
-  python3 -m venv "$venv"
-fi
-if [ ! -f "$venv/requirements.installed" ] || ! cmp -s ../backend/requirements.txt "$venv/requirements.installed"; then
-  "$venv/bin/python" -m pip install --disable-pip-version-check --no-cache-dir -r ../backend/requirements.txt
-  cp ../backend/requirements.txt "$venv/requirements.installed"
-fi
+. support/backend-deps.sh
 export PYTHONDONTWRITEBYTECODE=1
-export PYTHONPATH="$(pwd)/.."
+export PYTHONPATH="$(pwd)/../backend"
 export APP_ENVIRONMENT=test
 export APP_DATABASE_PATH="$(pwd)/.tmp/workflow.sqlite3"
 export APP_ATTACHMENT_ROOT="$(pwd)/.tmp/workflow-attachments"

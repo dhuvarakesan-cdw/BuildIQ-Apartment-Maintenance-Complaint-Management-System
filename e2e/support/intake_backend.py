@@ -5,7 +5,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
-from backend.api.passwords import hash_password
+from api.passwords import hash_password
 
 root = Path(__file__).resolve().parents[1]
 seed = json.loads((root / 'fixtures' / 'feat-002-complaint-intake.seed.json').read_text())
@@ -45,7 +45,7 @@ def reset(criteria):
 if __name__ == '__main__':
     print(json.dumps(reset(sys.argv[1:])))
 else:
-    from backend.api import complaint_service
+    from api import complaint_service
 
     policy = next(row for row in seed['attachment_settings'] if row['id'] in seed['scenarios']['FAC-004'])
     for field in ('allowed_formats', 'max_file_bytes', 'max_files'):
@@ -53,4 +53,4 @@ else:
     if setup['freeze_complaint_submission_clock']:
         complaint_service.time = lambda: setup['wall_clock_unix_seconds']
 
-    from backend.api.main import app
+    from api.main import app

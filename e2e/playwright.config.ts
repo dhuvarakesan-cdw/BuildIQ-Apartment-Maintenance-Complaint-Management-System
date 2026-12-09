@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { intakeApiURL, intakeURL, workflowApiURL, workflowURL, workspaceURL } from './support/paths';
+import { alertsApiURL, alertsURL, intakeApiURL, intakeURL, workflowApiURL, workflowURL, workspaceURL } from './support/paths';
 
 export default defineConfig({
   testDir: './tests',
@@ -15,24 +15,30 @@ export default defineConfig({
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: [{
+    name: 'Workspace frontend',
     command: 'bash ../e2e/support/frontend-deps.sh && npm run dev -- --config ../e2e/support/compact.vite.mts --host 127.0.0.1 --port 4173 --strictPort',
     cwd: '../frontend',
     url: workspaceURL,
     reuseExistingServer: false,
     timeout: 180000,
   }, {
+    name: 'Accounts backend',
     command: 'bash support/accounts-backend.sh',
+    stdout: 'pipe',
     cwd: '.',
     url: 'http://127.0.0.1:4181/api/health',
     reuseExistingServer: false,
     timeout: 180000,
   }, {
+    name: 'Intake backend',
     command: 'bash support/accounts-backend.sh intake',
+    stdout: 'pipe',
     cwd: '.',
     url: `${intakeApiURL}/api/health`,
     reuseExistingServer: false,
     timeout: 180000,
   }, {
+    name: 'Intake frontend',
     command: 'bash ../e2e/support/frontend-deps.sh && npm run dev -- --config ../e2e/support/compact.vite.mts --host 127.0.0.1 --port 4174 --strictPort',
     cwd: '../frontend',
     env: { PLAYWRIGHT_INTAKE_PROXY_TARGET: intakeApiURL },
@@ -40,16 +46,36 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 180000,
   }, {
+    name: 'Workflow backend',
     command: 'bash support/workflow-backend.sh',
+    stdout: 'pipe',
     cwd: '.',
     url: `${workflowApiURL}/api/health`,
     reuseExistingServer: false,
     timeout: 180000,
   }, {
+    name: 'Workflow frontend',
     command: 'bash ../e2e/support/frontend-deps.sh && npm run dev -- --config ../e2e/support/compact.vite.mts --host 127.0.0.1 --port 4175 --strictPort',
     cwd: '../frontend',
     env: { PLAYWRIGHT_WORKFLOW_PROXY_TARGET: workflowApiURL },
     url: workflowURL,
+    reuseExistingServer: false,
+    timeout: 180000,
+  }, {
+    name: 'Alerts backend',
+    command: 'bash support/alerts-backend.sh',
+    stdout: 'pipe',
+    cwd: '.',
+    url: `${alertsApiURL}/api/health`,
+    reuseExistingServer: false,
+    timeout: 180000,
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
+  }, {
+    name: 'Alerts frontend',
+    command: 'bash ../e2e/support/frontend-deps.sh && npm run dev -- --config ../e2e/support/alerts.vite.mts --host 127.0.0.1 --port 4176 --strictPort',
+    cwd: '../frontend',
+    env: { API_PROXY_TARGET: alertsApiURL },
+    url: alertsURL,
     reuseExistingServer: false,
     timeout: 180000,
   }],

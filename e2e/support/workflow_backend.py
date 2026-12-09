@@ -6,7 +6,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
-from backend.api.passwords import hash_password
+from api.passwords import hash_password
 
 root = Path(__file__).resolve().parents[1]
 scratch = root / '.tmp'
@@ -73,14 +73,14 @@ if __name__ == '__main__':
         result = reset(database, value) if operation == 'reset' else snapshot(database, value)
     print(json.dumps(result))
 else:
-    from backend.api.complaint_policy import get_workflow_clock
+    from api.complaint_policy import get_workflow_clock
 
     policy = next(row for row in seed['attachment_settings'] if row['id'] in seed['scenarios']['FAC-002'])
     for field in ('allowed_formats', 'max_file_bytes', 'max_files'):
         os.environ[f'APP_ATTACHMENTS_{field.upper()}'] = json.dumps(policy[field])
     os.environ['APP_WORKFLOW_RESPONSE_WINDOW_SECONDS'] = str(setup['response_window_seconds'])
 
-    from backend.api.main import app
+    from api.main import app
 
     def workflow_clock():
         return int(clock_file.read_text()) if clock_file.exists() else setup['wall_clock_unix_seconds']
