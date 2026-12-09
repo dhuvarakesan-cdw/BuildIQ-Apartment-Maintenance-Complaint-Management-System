@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { intakeApiURL, intakeURL, workspaceURL } from './support/paths';
+import { intakeApiURL, intakeURL, workflowApiURL, workflowURL, workspaceURL } from './support/paths';
 
 export default defineConfig({
   testDir: './tests',
@@ -37,6 +37,19 @@ export default defineConfig({
     cwd: '../frontend',
     env: { PLAYWRIGHT_INTAKE_PROXY_TARGET: intakeApiURL },
     url: intakeURL,
+    reuseExistingServer: false,
+    timeout: 180000,
+  }, {
+    command: 'bash support/workflow-backend.sh',
+    cwd: '.',
+    url: `${workflowApiURL}/api/health`,
+    reuseExistingServer: false,
+    timeout: 180000,
+  }, {
+    command: 'bash ../e2e/support/frontend-deps.sh && npm run dev -- --config ../e2e/support/compact.vite.mts --host 127.0.0.1 --port 4175 --strictPort',
+    cwd: '../frontend',
+    env: { PLAYWRIGHT_WORKFLOW_PROXY_TARGET: workflowApiURL },
+    url: workflowURL,
     reuseExistingServer: false,
     timeout: 180000,
   }],
