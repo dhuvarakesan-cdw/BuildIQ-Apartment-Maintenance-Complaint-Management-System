@@ -1,13 +1,28 @@
 """Provide shared fixtures for SQLite-backed API tests."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from secrets import token_urlsafe
 from time import time
+from unittest import TestCase
 
 import jwt
 import pytest
+from httpx import ASGITransport, AsyncClient
+from workflow_support import (
+    COMPLAINTS,
+    RESPONSE_WINDOW,
+    SUBMITTED_AT,
+    WorkflowAPI,
+)
 
+from api.complaint_policy import get_workflow_clock
 from api.db import Database
-from api.identity_access import AUDIENCE, ISSUER
+from api.identity_access import AUDIENCE, ISSUER, IdentitySettings
+from api.main import create_app
+from api.settings import Settings
+from api.workflow import WorkflowSettings
+
+_CHECK = TestCase()
 
 _SeedActor = Callable[
     [Database, str, str, str, str | None], Awaitable[dict[str, str]]
@@ -74,3 +89,68 @@ def seed_resident(seed_actor: _SeedActor) -> _SeedResident:
         return await seed_actor(database, key, "resident", "resident", "unit")
 
     return create_resident
+
+
+@pytest.fixture
+def anyio_backend() -> str:
+    """Use the asyncio backend required by the SQLite driver."""
+    return "asyncio"
+
+
+@pytest.fixture
+async def api(
+    tmp_path, seed_actor, seed_resident,
+) -> AsyncIterator[WorkflowAPI]:
+    """Create one intake and scoped accounts with real revocable sessions."""
+    key = token_urlsafe(32)
+    root = tmp_path / "attachments"
+    app = create_app(
+        Settings(database_path=tmp_path / "test.sqlite3", attachment_root=root,
+                 environment="test"),
+        identity_settings=IdentitySettings(signing_key=key),
+        workflow_settings=WorkflowSettings(
+            response_window_seconds=RESPONSE_WINDOW,
+        ),
+    )
+    async with app.router.lifespan_context(app):
+        database = app.state.database
+        auth = {"owner": await seed_resident(database, key)}
+        for account, role, unit in (
+            ("admin", "admin", None), ("first", "staff", None),
+            ("second", "staff", None), ("other", "resident", "unit"),
+        ):
+            auth[account] = await seed_actor(
+                database, key, account, role, unit,
+            )
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://testserver",
+        ) as client:
+            state = WorkflowAPI(
+                app, client, database, auth, COMPLAINTS, root, SUBMITTED_AT,
+            )
+
+            def current_time() -> int:
+                return state.now
+
+            def clock_dependency() -> Callable[[], int]:
+                return current_time
+
+            app.dependency_overrides[get_workflow_clock] = clock_dependency
+            try:
+                result = await client.post(
+                    COMPLAINTS,
+                    headers={**auth["owner"], "Idempotency-Key": "one"},
+                    json={
+                        "title": "Sink leak",
+                        "description": "Water under sink",
+                        "location": "Kitchen", "category_id": "plumbing",
+                        "priority_id": "priority",
+                    },
+                )
+                _CHECK.assertEqual(result.status_code, 201, result.text)
+                row = result.json()
+                _CHECK.assertEqual(row["submitted_at"], SUBMITTED_AT)
+                state.path = f"{COMPLAINTS}/{row['reference']}"
+                yield state
+            finally:
+                app.dependency_overrides.clear()
