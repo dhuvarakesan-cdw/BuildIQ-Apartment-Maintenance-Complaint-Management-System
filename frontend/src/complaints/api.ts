@@ -48,32 +48,32 @@ export const isStaffProfileRoute = (path: string) => path === staffRoute || (
 export const complaintPath = (reference: string) => `${complaintsPath}/${encodeURIComponent(reference)}` as const;
 export const queuePath = (view: QueueView) => view ? `${complaintsPath}?view=${view}` as const : complaintsPath;
 
-function record(value: unknown) {
+export function record(value: unknown) {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new TypeError('Expected an object');
   }
   return value as Record<string, unknown>;
 }
 
-function readString(value: unknown) {
+export function readString(value: unknown) {
   if (typeof value !== 'string') throw new TypeError('Expected text');
   return value;
 }
 
-function readNumber(value: unknown) {
+export function readNumber(value: unknown) {
   if (typeof value !== 'number' || !Number.isSafeInteger(value)) {
     throw new TypeError('Expected an integer');
   }
   return value;
 }
 
-function readId(value: unknown) {
+export function readId(value: unknown) {
   const id = readString(value);
   if (!identifier.test(id)) throw new TypeError('Invalid identifier');
   return id;
 }
 
-function readList<Result>(value: unknown, decode: (entry: unknown) => Result): Result[] {
+export function readList<Result>(value: unknown, decode: (entry: unknown) => Result): Result[] {
   if (!Array.isArray(value)) throw new TypeError('Expected a list');
   return value.map(decode);
 }
@@ -83,7 +83,7 @@ function readBoolean(value: unknown) {
   return value;
 }
 
-function optional<Result>(value: unknown, decode: (value: unknown) => Result) {
+export function optional<Result>(value: unknown, decode: (value: unknown) => Result) {
   return value == null ? null : decode(value);
 }
 
@@ -186,6 +186,7 @@ function decodeComplaint(value: unknown) {
     ownerId: optional(data.assigned_staff_id, readId),
     declined: optional(data.assignment_declined, readBoolean),
     responseExpired: optional(data.response_expired, readBoolean),
+    responseReviewRequired: optional(data.response_review_required, readBoolean),
   };
 }
 

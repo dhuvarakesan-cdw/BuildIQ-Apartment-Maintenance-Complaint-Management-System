@@ -1,5 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { Account } from '../auth/session';
+import ComplaintThread from '../communication/ComplaintThread';
+import { usePoll } from '../communication/poll';
 import WorkflowActions, { AdminOwner } from '../maintenance/WorkflowActions';
 import type { VisibilityItem } from '../maintenance/WorkflowActions';
 import { Badge, Panel, StatusRegion } from '../ui/primitives';
@@ -113,16 +115,17 @@ function WorkRecord({ data, account }: { data: ComplaintRecord; account: Account
   );
 }
 
+function newestRecord(previous: ComplaintRecord | null, current: ComplaintRecord) {
+  return previous && (previous.revision ?? 0) > (current.revision ?? 0) ? previous : current;
+}
+
 export default function ComplaintDetail({ api, reference, account }: {
   api: ComplaintApi; reference: string; account: Account;
 }) {
-  const [record, setRecord] = useState<{ data: ComplaintRecord | null; failed: boolean }>({
-    data: null, failed: false,
-  });
-  const [attempt, setAttempt] = useState(0);
-  const unavailable = useRef<HTMLParagraphElement>(null);
+  const path = complaintPath(reference);
+  const { data: latest, failure, refresh: retry, restart, update: updateSnapshot } = usePoll(path,
+    (signal) => api.json(path, decodeDetail, { signal }), newestRecord);
   const [hiddenItems, setHiddenItems] = useState<VisibilityItem[]>([]);
-  const { data: latest, failed } = record;
   const data = latest && {
     ...latest,
     attachments: latest.attachments.filter(({ id }) => !hiddenItems.some((item) => (
@@ -135,46 +138,22 @@ export default function ComplaintDetail({ api, reference, account }: {
   const resolution = data?.status === 'Resolved' ? data.resolutions.find(({ endedAt }) => endedAt === null) : undefined;
   const deadline = !staff ? resolution?.expiresAt : undefined;
   const elapsed = useResponseExpired(deadline);
-  const refreshForExpiry = useEffectEvent((signal: AbortSignal) => refresh(signal));
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    void api.json(complaintPath(reference), decodeDetail, { signal }).then((current) => {
-      if (!signal.aborted) setRecord({ data: current, failed: false });
-    }).catch(() => {
-      if (!signal.aborted) setRecord({ data: null, failed: true });
-    });
-    return () => controller.abort();
-  }, [api, reference, attempt]);
-  useEffect(() => { if (failed) unavailable.current?.focus(); }, [failed]);
+  const refreshForExpiry = useEffectEvent(restart);
   const checkExpiry = admin && elapsed && data?.responseExpired !== true;
   useEffect(() => {
-    if (!checkExpiry) return undefined;
-    const controller = new AbortController();
-    let timer: number | undefined;
-    async function check() {
-      await refreshForExpiry(controller.signal);
-      if (!controller.signal.aborted) {
-        timer = window.setTimeout(() => void check(), 30_000);
-      }
-    }
-    void check();
-    return () => {
-      controller.abort();
-      window.clearTimeout(timer);
-    };
-  }, [api, reference, deadline, checkExpiry]);
+    if (checkExpiry) refreshForExpiry();
+  }, [checkExpiry, deadline]);
 
-  function clear() { setRecord({ data: null, failed: true }); }
+  function clear() { updateSnapshot(() => ({ data: null, failure: 'unavailable' })); }
   function update(current: ComplaintRecord) {
-    setRecord((previous) => previous.failed || (previous.data?.revision ?? 0) > (current.revision ?? 0)
-      ? previous : { data: current, failed: false });
+    updateSnapshot((previous) => (previous.failure === 'unavailable' ? previous : {
+      data: newestRecord(previous.data, current), failure: null,
+    }));
   }
 
   async function refresh(signal: AbortSignal) {
     try {
-      const current = await api.json(complaintPath(reference), decodeDetail, { signal });
+      const current = await api.json(path, decodeDetail, { signal });
       if (signal.aborted) return false;
       update(current);
       return true;
@@ -188,22 +167,29 @@ export default function ComplaintDetail({ api, reference, account }: {
       <div><a href={staff ? tasksRoute : complaintListRoute}>
         {staff ? 'Back to my assignments' : admin ? 'Back to complaint queue' : 'Back to complaint history'}
       </a></div>
-      {failed ? (
+      {failure && !data ? (
         <Panel title="Complaint unavailable">
-          <p role="alert" ref={unavailable} tabIndex={-1}>
-            Could not open this complaint. It may not be available to your account.
+          <p role="alert">
+            {failure === 'unavailable' ? 'Could not open this complaint. It may not be available to your account.'
+              : 'Could not load this complaint. Try again.'}
           </p>
-          <div><button type="button" className="button" onClick={() => {
-            setRecord({ data: null, failed: false });
-            setAttempt((value) => value + 1);
-          }}>Retry</button></div>
+          <div><button type="button" className="button" onClick={retry}>Retry</button></div>
         </Panel>
       ) : !data ? <StatusRegion>Loading complaint…</StatusRegion> : (
         <>
           <Panel title={data.title}>
+            {failure === 'stale' && <div role="alert">
+              <p>Could not refresh the complaint. Showing the last loaded details.</p>
+              <button type="button" className="button" onClick={retry}>Retry complaint refresh</button>
+            </div>}
             <p className="complaint-reference"><strong>Reference:</strong> {data.reference}</p>
-            <p><strong>Status:</strong> <Badge>{data.status}</Badge></p>
-            {data.declined && <p><Badge>Assignment declined</Badge></p>}
+            <StatusRegion>
+              <p><strong>Status:</strong> <Badge>{data.status}</Badge>
+                {(admin || staff) && data.overdue && <> <Badge>Overdue</Badge></>}
+                {admin && data.responseReviewRequired && <> <Badge>Response review required</Badge></>}
+              </p>
+              {data.declined && <p><Badge>Assignment declined</Badge></p>}
+            </StatusRegion>
             <WorkflowActions api={api} data={data} account={account}
               expired={data.status === 'Resolved' && (admin ? data.responseExpired === true : elapsed)}
               onUpdated={update} refresh={refresh} onDenied={clear}
@@ -217,7 +203,6 @@ export default function ComplaintDetail({ api, reference, account }: {
               <div><dt>Submitted</dt><dd><DateTime value={data.submittedAt} /></dd></div>
               <div><dt>Updated</dt><dd><DateTime value={data.updatedAt} /></dd></div>
               {(admin || staff) && <div><dt>Due date</dt><dd><DateTime value={data.dueAt} />
-                {data.overdue && <> <Badge>Overdue</Badge></>}
               </dd></div>}
               {admin && <div><dt>Current owner</dt><dd>{data.ownerId && !data.declined
                 ? <AdminOwner key={data.ownerId} id={data.ownerId} api={api} /> : 'Unassigned'}</dd></div>}
@@ -229,6 +214,7 @@ export default function ComplaintDetail({ api, reference, account }: {
             </dl>
             <div><h3>Description</h3><p className="complaint-text">{data.description}</p></div>
           </Panel>
+          <ComplaintThread api={api} reference={reference} />
           <WorkRecord data={data} account={account} />
           <Panel title="Attachments">
             {data.attachments.length ? <ul className="record-list">{data.attachments.map((attachment) => (
