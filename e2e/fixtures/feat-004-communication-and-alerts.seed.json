@@ -1,0 +1,189 @@
+{
+  "scenarios": {
+    "FAC-001": [
+      "alerts-ellis", "alerts-robin", "alerts-morgan", "alerts-casey", "alerts-avery",
+      "CMP-00000000000000000000000000000401", "alerts-tap-former", "alerts-tap-current", 1, 2
+    ],
+    "FAC-002": [
+      "alerts-ellis", "alerts-robin", "alerts-morgan", "alerts-casey", "alerts-avery", "alerts-normal", "plumbing",
+      "CMP-00000000000000000000000000000401", "alerts-tap-former", "alerts-tap-current", "alerts-tap-submitted",
+      "alerts-tap-progress", "alerts-tap-former-notice", "alerts-tap-assignment-notice"
+    ],
+    "FAC-003": [
+      "alerts-avery", "alerts-jules", "alerts-ellis", "alerts-robin", "alerts-morgan", "alerts-casey",
+      "CMP-00000000000000000000000000000401", "CMP-00000000000000000000000000000402",
+      "CMP-00000000000000000000000000000403", "alerts-drain-assignment", "alerts-pipe-first-assignment",
+      "alerts-pipe-second-assignment", "alerts-pipe-first-resolution", "alerts-pipe-second-resolution", "alerts-pipe-retired-flag"
+    ],
+    "FAC-004": []
+  },
+  "test_setup": {
+    "wall_clock_unix_seconds": 1796724000,
+    "override_workflow_clock_dependency": "api.complaint_policy.get_workflow_clock",
+    "scheduler_clock_callable_for": "api.scheduled_complaints.check_scheduled_complaints",
+    "response_window_seconds": 86400,
+    "upsert_launch_categories": true,
+    "generate_passwords_at_setup_for": ["alerts-avery", "alerts-jules", "alerts-ellis", "alerts-robin", "alerts-morgan", "alerts-casey"]
+  },
+  "building": [
+    { "id": "alerts-maple", "name": "Maple Court" }
+  ],
+  "block": [
+    { "id": "alerts-north", "building_id": "alerts-maple", "name": "North" }
+  ],
+  "floor": [
+    { "id": "alerts-floor-two", "block_id": "alerts-north", "number": "2" }
+  ],
+  "unit": [
+    { "id": "alerts-unit-201", "floor_id": "alerts-floor-two", "number": "201", "occupancy_state": "occupied" },
+    { "id": "alerts-unit-202", "floor_id": "alerts-floor-two", "number": "202", "occupancy_state": "occupied" }
+  ],
+  "account": [
+    {
+      "id": "alerts-avery", "name": "Avery Moss", "email": "alerts.avery@example.com", "role": "admin",
+      "state": "active", "onboarding_approved": true, "activated_at": 1796292000,
+      "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$rK9J4Ljf7ROBaXyV6ytTPA$d9Cq5Vm48q4jSj/IIuvfHXvJyvZuTMAT/+3DcVohKp8"
+    },
+    {
+      "id": "alerts-jules", "name": "Jules Chen", "email": "alerts.jules@example.com", "role": "admin",
+      "state": "active", "onboarding_approved": true, "activated_at": 1796292000,
+      "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$rK9J4Ljf7ROBaXyV6ytTPA$d9Cq5Vm48q4jSj/IIuvfHXvJyvZuTMAT/+3DcVohKp8"
+    },
+    {
+      "id": "alerts-ellis", "name": "Ellis Park", "email": "alerts.ellis@example.com", "role": "resident",
+      "state": "active", "onboarding_approved": false, "activated_at": 1796292000,
+      "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$rK9J4Ljf7ROBaXyV6ytTPA$d9Cq5Vm48q4jSj/IIuvfHXvJyvZuTMAT/+3DcVohKp8"
+    },
+    {
+      "id": "alerts-robin", "name": "Robin Vale", "email": "alerts.robin@example.com", "role": "resident",
+      "state": "active", "onboarding_approved": false, "activated_at": 1796292000,
+      "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$rK9J4Ljf7ROBaXyV6ytTPA$d9Cq5Vm48q4jSj/IIuvfHXvJyvZuTMAT/+3DcVohKp8"
+    },
+    {
+      "id": "alerts-morgan", "name": "Morgan Lee", "email": "alerts.morgan@example.com", "role": "staff",
+      "state": "active", "onboarding_approved": true, "activated_at": 1796292000,
+      "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$rK9J4Ljf7ROBaXyV6ytTPA$d9Cq5Vm48q4jSj/IIuvfHXvJyvZuTMAT/+3DcVohKp8"
+    },
+    {
+      "id": "alerts-casey", "name": "Casey Reed", "email": "alerts.casey@example.com", "role": "staff",
+      "state": "active", "onboarding_approved": true, "activated_at": 1796292000,
+      "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$rK9J4Ljf7ROBaXyV6ytTPA$d9Cq5Vm48q4jSj/IIuvfHXvJyvZuTMAT/+3DcVohKp8"
+    }
+  ],
+  "resident_occupancy": [
+    { "id": "alerts-ellis-occupancy", "account_id": "alerts-ellis", "unit_id": "alerts-unit-201", "verified_by": "alerts-avery", "verified_at": 1796291940 },
+    { "id": "alerts-robin-occupancy", "account_id": "alerts-robin", "unit_id": "alerts-unit-202", "verified_by": "alerts-avery", "verified_at": 1796291940 }
+  ],
+  "staff_profile": [
+    { "account_id": "alerts-morgan", "skills": "[\"Plumbing\"]", "responsibilities": "Fixtures and drains", "available": true },
+    { "account_id": "alerts-casey", "skills": "[\"Plumbing\"]", "responsibilities": "Building pipework", "available": true }
+  ],
+  "maintenance_category": [
+    { "id": "plumbing", "name": "Plumbing", "active": true }
+  ],
+  "maintenance_priority": [
+    { "id": "alerts-normal", "name": "Normal", "active": true, "target_seconds": 259200 }
+  ],
+  "complaint": [
+    {
+      "reference": "CMP-00000000000000000000000000000401", "subject_id": "alerts-ellis", "submitted_by": "alerts-ellis",
+      "unit_id": "alerts-unit-201", "channel": "Portal", "title": "Laundry tap", "description": "The tap drips after use.",
+      "location": "Laundry room", "category_id": "plumbing", "category_name": "Plumbing", "priority_id": "alerts-normal",
+      "priority_name": "Normal", "target_seconds": 259200, "submitted_at": 1796637600, "due_at": 1796896800, "status": "In Progress"
+    },
+    {
+      "reference": "CMP-00000000000000000000000000000402", "subject_id": "alerts-robin", "submitted_by": "alerts-robin",
+      "unit_id": "alerts-unit-202", "channel": "Portal", "title": "Courtyard drain", "description": "Rainwater pools over the grate.",
+      "location": "Courtyard", "category_id": "plumbing", "category_name": "Plumbing", "priority_id": "alerts-normal",
+      "priority_name": "Normal", "target_seconds": 259200, "submitted_at": 1796464790, "due_at": 1796723990, "status": "On Hold"
+    },
+    {
+      "reference": "CMP-00000000000000000000000000000403", "subject_id": "alerts-robin", "submitted_by": "alerts-robin",
+      "unit_id": "alerts-unit-202", "channel": "Portal", "title": "Basement pipe", "description": "Water gathers under the pipe joint.",
+      "location": "Basement", "category_id": "plumbing", "category_name": "Plumbing", "priority_id": "alerts-normal",
+      "priority_name": "Normal", "target_seconds": 259200, "submitted_at": 1796460000, "due_at": 1796719200, "status": "Resolved"
+    }
+  ],
+  "complaint_workflow": [
+    { "complaint_reference": "CMP-00000000000000000000000000000401", "revision": 6, "updated_at": 1796637960 },
+    { "complaint_reference": "CMP-00000000000000000000000000000402", "revision": 5, "updated_at": 1796465090 },
+    { "complaint_reference": "CMP-00000000000000000000000000000403", "revision": 10, "updated_at": 1796637590 }
+  ],
+  "complaint_assignment": [
+    {
+      "id": "alerts-tap-former", "complaint_reference": "CMP-00000000000000000000000000000401", "staff_id": "alerts-casey",
+      "assigned_by": "alerts-avery", "assigned_at": 1796637660, "accepted_at": 1796637720, "ended_at": 1796637840
+    },
+    {
+      "id": "alerts-tap-current", "complaint_reference": "CMP-00000000000000000000000000000401", "staff_id": "alerts-morgan",
+      "former_staff_id": "alerts-casey", "assigned_by": "alerts-avery", "assigned_at": 1796637840, "accepted_at": 1796637900
+    },
+    {
+      "id": "alerts-drain-assignment", "complaint_reference": "CMP-00000000000000000000000000000402", "staff_id": "alerts-morgan",
+      "assigned_by": "alerts-avery", "assigned_at": 1796464850, "accepted_at": 1796464910
+    },
+    {
+      "id": "alerts-pipe-first-assignment", "complaint_reference": "CMP-00000000000000000000000000000403", "staff_id": "alerts-casey",
+      "assigned_by": "alerts-avery", "assigned_at": 1796460060, "accepted_at": 1796460120, "ended_at": 1796551400
+    },
+    {
+      "id": "alerts-pipe-second-assignment", "complaint_reference": "CMP-00000000000000000000000000000403", "staff_id": "alerts-casey",
+      "assigned_by": "alerts-avery", "assigned_at": 1796551460, "accepted_at": 1796551520
+    }
+  ],
+  "complaint_resolution": [
+    {
+      "id": "alerts-pipe-first-resolution", "complaint_reference": "CMP-00000000000000000000000000000403",
+      "assignment_id": "alerts-pipe-first-assignment", "summary": "Tightened the pipe joint.",
+      "resolved_at": 1796464900, "response_expires_at": 1796551300, "ended_at": 1796551400
+    },
+    {
+      "id": "alerts-pipe-second-resolution", "complaint_reference": "CMP-00000000000000000000000000000403",
+      "assignment_id": "alerts-pipe-second-assignment", "summary": "Replaced the joint seal after the leak returned.",
+      "resolved_at": 1796637590, "response_expires_at": 1796723990
+    }
+  ],
+  "complaint_history": [
+    { "id": "alerts-tap-submission-history", "complaint_reference": "CMP-00000000000000000000000000000401", "actor_id": "alerts-ellis", "to_status": "Submitted", "occurred_at": 1796637600 },
+    { "id": "alerts-tap-progress-history", "complaint_reference": "CMP-00000000000000000000000000000401", "actor_id": "alerts-morgan", "from_status": "Assigned", "to_status": "In Progress", "occurred_at": 1796637960 },
+    { "id": "alerts-drain-hold-history", "complaint_reference": "CMP-00000000000000000000000000000402", "actor_id": "alerts-morgan", "from_status": "In Progress", "to_status": "On Hold", "occurred_at": 1796465090 },
+    { "id": "alerts-pipe-first-resolved-history", "complaint_reference": "CMP-00000000000000000000000000000403", "actor_id": "alerts-casey", "from_status": "In Progress", "to_status": "Resolved", "occurred_at": 1796464900 },
+    { "id": "alerts-pipe-reopen-history", "complaint_reference": "CMP-00000000000000000000000000000403", "actor_id": "alerts-robin", "from_status": "Resolved", "to_status": "Under Review", "occurred_at": 1796551400 },
+    { "id": "alerts-pipe-second-resolved-history", "complaint_reference": "CMP-00000000000000000000000000000403", "actor_id": "alerts-casey", "from_status": "In Progress", "to_status": "Resolved", "occurred_at": 1796637590 }
+  ],
+  "complaint_workflow_event": [
+    { "id": "alerts-tap-start-work", "complaint_reference": "CMP-00000000000000000000000000000401", "revision": 6, "actor_id": "alerts-morgan", "command": "start", "occurred_at": 1796637960 },
+    { "id": "alerts-drain-hold", "complaint_reference": "CMP-00000000000000000000000000000402", "revision": 5, "actor_id": "alerts-morgan", "command": "hold", "occurred_at": 1796465090, "reason": "Waiting for a replacement grate." },
+    { "id": "alerts-pipe-reopen", "complaint_reference": "CMP-00000000000000000000000000000403", "revision": 6, "actor_id": "alerts-robin", "command": "more-work", "occurred_at": 1796551400, "reason": "The joint is dripping again." }
+  ],
+  "complaint_message": [
+    { "complaint_reference": "CMP-00000000000000000000000000000401", "id": 1, "sender_id": "alerts-ellis", "text": "The tap still drips after it is turned off.", "created_at": 1796638020 },
+    { "complaint_reference": "CMP-00000000000000000000000000000401", "id": 2, "sender_id": "alerts-morgan", "text": "I will check the washer on my next visit.", "created_at": 1796638080 }
+  ],
+  "notification_event": [
+    {
+      "id": "alerts-tap-submitted", "recipient_id": "alerts-ellis", "complaint_reference": "CMP-00000000000000000000000000000401",
+      "event_key": "alerts-tap-submission-history", "kind": "complaint_submitted", "created_at": 1796637600, "read_at": 1796637620
+    },
+    {
+      "id": "alerts-tap-progress", "recipient_id": "alerts-ellis", "complaint_reference": "CMP-00000000000000000000000000000401",
+      "event_key": "alerts-tap-start-work", "kind": "complaint_status_changed", "created_at": 1796637960, "read_at": null
+    },
+    {
+      "id": "alerts-tap-former-notice", "recipient_id": "alerts-casey", "complaint_reference": "CMP-00000000000000000000000000000401",
+      "event_key": "alerts-tap-former", "kind": "complaint_assigned", "created_at": 1796637660, "read_at": 1796637700
+    },
+    {
+      "id": "alerts-tap-assignment-notice", "recipient_id": "alerts-morgan", "complaint_reference": "CMP-00000000000000000000000000000401",
+      "event_key": "alerts-tap-current", "kind": "complaint_assigned", "created_at": 1796637840, "read_at": null
+    },
+    {
+      "id": "alerts-pipe-retired-flag", "audience": "admin", "complaint_reference": "CMP-00000000000000000000000000000403",
+      "event_key": "scheduled:complaint_response_expired:alerts-pipe-first-resolution", "kind": "complaint_response_expired",
+      "created_at": 1796551310, "trigger_deadline_at": 1796551300, "closed_at": 1796551400
+    }
+  ],
+  "notification_admin_read": [
+    { "event_id": "alerts-pipe-retired-flag", "account_id": "alerts-avery", "read_at": 1796551320 }
+  ]
+}
