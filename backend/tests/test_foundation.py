@@ -71,7 +71,7 @@ async def test_preview_initializes_isolated_database(tmp_path: Path) -> None:
                 "PRAGMA foreign_keys",
             )
             checks.assertEqual(
-                version.scalar_one(), "20261208_workflow",
+                version.scalar_one(), "20261209_communication",
             )
             checks.assertEqual(foreign_keys.scalar_one(), 1)
 
