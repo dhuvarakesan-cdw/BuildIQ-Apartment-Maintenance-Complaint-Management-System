@@ -10,7 +10,7 @@ from sqlalchemy.sql import Select
 
 _EVENT = table("notification_event", *(column(field) for field in (
     "id", "recipient_id", "complaint_reference", "audience", "kind",
-    "created_at", "read_at",
+    "created_at", "read_at", "trigger_deadline_at", "closed_at",
 )))
 _ADMIN_READ = table("notification_admin_read", *(column(field) for field in (
     "event_id", "account_id", "read_at",
@@ -32,9 +32,10 @@ def scoped_events(actor: RowMapping, references: Select) -> Select:
         read_at = func.coalesce(event.read_at, receipt.read_at)
     return select(
         event.id, event.kind, event.complaint_reference, event.created_at,
-        event.audience, read_at.label("read_at"),
+        event.audience, event.trigger_deadline_at, read_at.label("read_at"),
     ).select_from(source).where(
         audience, event.complaint_reference.in_(references),
+        event.closed_at.is_(None),
     )
 
 
@@ -42,20 +43,46 @@ async def write_notification_event(
     connection: AsyncConnection, *, recipient_id: str | None = None,
     audience: Literal["admin"] | None = None,
     complaint_reference: str, event_key: str, kind: str, created_at: int,
+    trigger_deadline_at: int | None = None,
 ) -> None:
     """Append one event using the caller's transaction and trigger key."""
     await connection.execute(text("""
         INSERT INTO notification_event
             (id, recipient_id, complaint_reference, event_key, kind,
-             created_at, audience)
+             created_at, audience, trigger_deadline_at)
         VALUES (:id, :recipient, :reference, :key, :kind, :created_at,
-                :audience)
+                :audience, :deadline)
     """), {
         "id": uuid4().hex, "recipient": recipient_id,
         "reference": complaint_reference, "key": event_key,
         "audience": audience,
-        "kind": kind, "created_at": created_at,
+        "kind": kind, "created_at": created_at, "deadline": trigger_deadline_at,
     })
+
+
+def open_scheduled_events(reference, kind: str):
+    """Match current timed events, excluding ordinary inbox history."""
+    event = _EVENT.c
+    return and_(
+        event.complaint_reference == reference, event.kind == kind,
+        event.trigger_deadline_at.is_not(None), event.closed_at.is_(None),
+    )
+
+
+def has_open_scheduled_event(reference, kind: str):
+    """Check for a live occurrence correlated to a complaint query."""
+    return select(_EVENT.c.id).where(
+        open_scheduled_events(reference, kind),
+    ).exists()
+
+
+async def close_scheduled_event(
+    connection: AsyncConnection, reference: str, kind: str, now: int,
+) -> None:
+    """Retire an obsolete occurrence without deleting the event or receipts."""
+    await connection.execute(_EVENT.update().where(
+        open_scheduled_events(reference, kind),
+    ).values(closed_at=now))
 
 
 async def mark_event_read(

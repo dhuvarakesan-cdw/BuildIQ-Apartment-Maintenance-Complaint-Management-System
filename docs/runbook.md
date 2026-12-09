@@ -121,10 +121,24 @@ dc up -d --no-build
 Keep one scheduler replica under Compose restart supervision. The migration
 service must finish successfully before the API or scheduler can start. The API
 checks the image schema and runs the existing idempotent bootstrap; the scheduler
-also checks the schema and waits for healthy API startup. FEAT-004 registers jobs
-as asynchronous functions with static numeric IDs in `api.scheduler.JOBS`; use
-bounded, restart-safe and idempotent jobs with durable state, never user-derived
-job labels. No jobs are registered by this release.
+also checks the schema and waits for healthy API startup. Job `1` checks for
+overdue active complaints and expired response windows at startup and on every
+tick. It reads up to 100 pending candidates per trigger per tick, oldest deadline
+first, and rechecks each in its own serialized SQLite write. Busy or locked
+transactions get two bounded retries after the SQLite busy timeout; a failed
+batch is retried by subsequent ticks. After downtime, still-eligible records are
+picked up from current state, not replayed from missed ticks.
+
+The worker writes one inbox alert per overdue episode for currently authorized
+administrators, and one review flag per expired resolution with its triggering
+deadline. Resolving or rejecting a complaint, postponing its deadline out of
+overdue, and ending a resolution retire the corresponding item from the inbox
+without deleting the occurrence or read receipts. A reopened complaint whose
+retained deadline has passed can begin a new overdue episode. An override that
+leaves a complaint overdue does not send a reminder. Expiry never changes status
+or automatically closes a complaint. Periodic reminders are not enabled pending
+OQ-006/ARC-OQ-006 approval. Retain a pre-upgrade backup: downgrading past this
+schema is blocked once scheduled occurrence history exists.
 
 For upgrades, close ingress, stop and drain `web`, `scheduler` and `api`, and stop
 every other SQLite or attachment writer. Record and verify a pre-release recovery
@@ -220,10 +234,16 @@ or local smoke run counts as a passing host-loss drill.
   export IP addresses, identities, bodies, headers, paths, SQL, exceptions, tokens
   or links. Keep restricted audit separate from operational telemetry.
 - Monitor external availability, request latency/error rates, SQLite lock events,
-  worker/job freshness and failures, and freshness/failures of the last verified
-  off-host capture. Once alert delivery exists, measure due-to-handoff delay as a
-  duration only, with no record or recipient identifiers. ARC-OQ-004 must approve
-  transport, destination, thresholds, alert routing, retention and ownership.
+  and freshness/failures of the last verified off-host capture. Track the age of
+  the latest successful `scheduler_job` event for job `1` in the collector across
+  restarts; a successful `scheduler_tick` alone does not establish job health.
+  `previous_success_age_seconds` is local to the worker and null before its first
+  success. `overdue_lag_seconds` and `response_lag_seconds` are the maximum
+  deadline-to-write delays for each kind committed in a successful batch, null
+  when none were written. These durations do not include any record or recipient
+  identifiers. Investigate stale or failing jobs by checking supervisor status,
+  schema readiness, SQLite contention, and backlog before restarting the worker.
+  ARC-OQ-004 and ARC-OQ-006 own thresholds, routing, and measured timing targets.
 - Under ARC-OQ-005, retain build, lint and test results, SBOMs, dependency and
   secret scan evidence for both applications and images. Block High/Critical
   findings unless the agency records a signed exception. Pin approved deployment

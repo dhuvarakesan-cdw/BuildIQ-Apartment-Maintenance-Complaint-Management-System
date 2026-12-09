@@ -96,6 +96,7 @@ class NotificationView(BaseModel):
     message: str
     href: str
     read_at: int | None
+    trigger_deadline_at: int | None = None
 
 
 class InboxPage(BaseModel):
@@ -195,6 +196,7 @@ def _notification_view(
         message=_COPY.get(row["kind"], "A complaint has an update."),
         href=f"/complaints/{quote(reference, safe='')}",
         read_at=row["read_at"] if read_at is None else read_at,
+        trigger_deadline_at=row["trigger_deadline_at"],
     )
 
 
