@@ -8,7 +8,15 @@ from typing import Literal
 from fastapi import APIRouter, FastAPI
 from pydantic import BaseModel
 
-from . import attachments, communication, complaints, identity, property, staff
+from . import (
+    attachments,
+    communication,
+    complaints,
+    dashboard,
+    identity,
+    property,
+    staff,
+)
 from .db import Database
 from .email_relay import EmailRelay, RelaySettings
 from .errors import install_error_handlers
@@ -25,6 +33,7 @@ api_v1.include_router(staff.router)
 api_v1.include_router(complaints.maintenance)
 api_v1.include_router(attachments.router)
 api_v1.include_router(communication.router)
+api_v1.include_router(dashboard.router)
 
 
 class HealthResponse(BaseModel):

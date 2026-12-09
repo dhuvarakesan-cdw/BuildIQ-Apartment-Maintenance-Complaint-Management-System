@@ -34,6 +34,10 @@ complaint_history = table("complaint_history", *(column(field) for field in (
 workflow_state = table("complaint_workflow", *(column(field) for field in (
     "complaint_reference", "revision", "updated_at",
 )))
+workflow_event = table("complaint_workflow_event", *(column(field) for field in (
+    "id", "complaint_reference", "revision", "actor_id", "command",
+    "occurred_at", "note", "note_shared",
+)))
 assignment = table("complaint_assignment", *(column(field) for field in (
     "id", "complaint_reference", "staff_id", "declined_at", "ended_at",
 )))
@@ -59,6 +63,27 @@ def overdue(now: int):
     """Match active complaints whose current deadline has passed."""
     return and_(complaint.c.status.in_(ACTIVE_STATUSES),
                 complaint.c.due_at < now)
+
+
+def current_active_ownership(ownership, status, staff_id):
+    """Match active work currently owned by the given staff account."""
+    return and_(
+        ownership.staff_id == staff_id,
+        ownership.ended_at.is_(None),
+        ownership.declined_at.is_(None),
+        status.in_(ACTIVE_STATUSES),
+    )
+
+
+def visible_workflow_note(actor: RowMapping):
+    """Match shared notes and internal notes the actor may read."""
+    notes = workflow_event.c
+    if actor["role"] == "admin":
+        return notes.note.is_not(None)
+    shared = notes.note_shared == 1
+    if actor["role"] == "staff":
+        shared = or_(shared, notes.actor_id == actor["id"])
+    return and_(notes.note.is_not(None), shared)
 
 
 def response_expired(now: int):

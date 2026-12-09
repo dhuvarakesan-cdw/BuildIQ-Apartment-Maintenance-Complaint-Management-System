@@ -13,6 +13,7 @@ interface WorkspaceProps {
   groups: readonly NavGroup[];
   roleLabel: string;
   onNavigate?(href: string): void;
+  headingFrame?(heading: ReactNode): ReactNode;
   actions?: ReactNode;
   notifications?: { href: string; unread: number | null };
   announcement?: string;
@@ -36,7 +37,7 @@ function consumeHeadingDestination() {
 
 export default function Workspace({
   title, activeHref, focusKey = activeHref, groups, roleLabel, onNavigate, actions, notifications,
-  announcement, children,
+  announcement, headingFrame, children,
 }: WorkspaceProps) {
   const [dark, setDark] = useState(false);
   const mainId = useId();
@@ -44,6 +45,7 @@ export default function Workspace({
   const main = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const previousHref = useRef(focusKey);
+  const pageHeading = <h1 id={headingId} ref={heading} tabIndex={-1}>{title}</h1>;
 
   useEffect(() => {
     const documentTransition = consumeHeadingDestination();
@@ -181,7 +183,7 @@ export default function Workspace({
           </div>
         </header>
         <main className="main-content" id={mainId} ref={main} tabIndex={-1} aria-labelledby={headingId}>
-          <h1 id={headingId} ref={heading} tabIndex={-1}>{title}</h1>
+          {headingFrame ? headingFrame(pageHeading) : pageHeading}
           {announcement !== undefined && (
             <div role="status" aria-atomic="true">
               {announcement && <p className="notice" data-tone="success">{announcement}</p>}

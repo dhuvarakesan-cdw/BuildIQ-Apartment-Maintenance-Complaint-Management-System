@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { alertsApiURL, alertsURL, intakeApiURL, intakeURL, workflowApiURL, workflowURL, workspaceURL } from './support/paths';
+import { alertsApiURL, alertsURL, dashboardApiURL, dashboardURL, intakeApiURL, intakeURL, workflowApiURL, workflowURL, workspaceURL } from './support/paths';
 
 export default defineConfig({
   testDir: './tests',
@@ -76,6 +76,21 @@ export default defineConfig({
     cwd: '../frontend',
     env: { API_PROXY_TARGET: alertsApiURL },
     url: alertsURL,
+    reuseExistingServer: false,
+    timeout: 180000,
+  }, {
+    name: 'Dashboards backend',
+    command: 'bash support/dashboard-backend.sh',
+    cwd: '.',
+    url: `${dashboardApiURL}/api/health`,
+    reuseExistingServer: false,
+    timeout: 180000,
+  }, {
+    name: 'Dashboards frontend',
+    command: 'bash ../e2e/support/frontend-deps.sh && npm run dev -- --config ../e2e/support/dashboard.vite.mts --host 127.0.0.1 --port 4177 --strictPort',
+    cwd: '../frontend',
+    env: { API_PROXY_TARGET: dashboardApiURL },
+    url: dashboardURL,
     reuseExistingServer: false,
     timeout: 180000,
   }],
