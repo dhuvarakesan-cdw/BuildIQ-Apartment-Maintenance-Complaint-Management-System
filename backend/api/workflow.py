@@ -8,7 +8,7 @@ from uuid import uuid4
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import text
+from sqlalchemy import case, null, select, text
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncConnection
 
@@ -20,6 +20,8 @@ from .complaint_policy import (
     complaint,
     complaint_history,
     invalid_field,
+    visible_workflow_note,
+    workflow_event,
 )
 from .errors import Conflict, Forbidden, NotFound, Unavailable
 from .notification_events import (
@@ -409,15 +411,19 @@ async def visible_notes(
     connection: AsyncConnection, reference: str, actor: RowMapping,
 ) -> list[NoteView]:
     """Read only separately authorized notes, masking public authorship."""
-    rows = await connection.execute(text("""
-        SELECT id, note, occurred_at, note_shared AS shared,
-            CASE WHEN :admin OR actor_id = :staff THEN actor_id END AS actor_id
-        FROM complaint_workflow_event WHERE complaint_reference = :reference
-          AND note IS NOT NULL
-          AND (note_shared = 1 OR :admin OR actor_id = :staff)
-        ORDER BY revision
-    """), {"reference": reference, "admin": actor["role"] == "admin",
-           "staff": actor["id"] if actor["role"] == "staff" else None})
+    notes = workflow_event.c
+    author = notes.actor_id
+    if actor["role"] == "staff":
+        author = case((notes.actor_id == actor["id"], notes.actor_id))
+    elif actor["role"] != "admin":
+        author = null()
+    query = select(
+        notes.id, notes.note, notes.occurred_at,
+        notes.note_shared.label("shared"), author.label("actor_id"),
+    ).where(
+        notes.complaint_reference == reference, visible_workflow_note(actor),
+    ).order_by(notes.revision)
+    rows = await connection.execute(query)
     return [NoteView.model_validate(row) for row in rows.mappings()]
 
 

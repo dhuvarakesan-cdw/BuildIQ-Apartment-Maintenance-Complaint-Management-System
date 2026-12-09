@@ -5,11 +5,11 @@ from typing import Annotated, Self
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field, StringConstraints, model_validator
-from sqlalchemy import bindparam, text
+from sqlalchemy import column, func, select, table, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from .audit import record_audit
-from .complaint_policy import ACTIVE_STATUSES
+from .complaint_policy import assignment, complaint, current_active_ownership
 from .dependencies import Db
 from .errors import NotFound, error_responses
 from .identity_access import Bearer, Policy, admin_transaction
@@ -23,23 +23,25 @@ router = APIRouter(
 _ProfileText = Annotated[str, StringConstraints(
     strip_whitespace=True, min_length=1, max_length=2000,
 )]
-_PROFILE_QUERY = text("""
-    SELECT account.id, account.name, account.state,
-           profile.contact, COALESCE(profile.skills, '[]') AS skills,
-           profile.responsibilities, profile.available,
-           (SELECT COUNT(*) FROM complaint_assignment AS assignment
-            JOIN complaint ON complaint.reference =
-                assignment.complaint_reference
-            WHERE assignment.staff_id = account.id
-              AND assignment.ended_at IS NULL
-              AND assignment.declined_at IS NULL
-              AND complaint.status IN :active_statuses) AS active_count
-    FROM account LEFT JOIN staff_profile AS profile
-      ON profile.account_id = account.id
-    WHERE account.role = 'staff'
-      AND (:staff_id IS NULL OR account.id = :staff_id)
-    ORDER BY account.name, account.id
-""").bindparams(bindparam("active_statuses", expanding=True))
+_ACCOUNT = table("account", *(column(field) for field in (
+    "id", "name", "state", "role",
+)))
+_PROFILE = table("staff_profile", *(column(field) for field in (
+    "account_id", "contact", "skills", "responsibilities", "available",
+)))
+_ACTIVE_COUNT = select(func.count()).select_from(assignment.join(
+    complaint, complaint.c.reference == assignment.c.complaint_reference,
+)).where(current_active_ownership(
+    assignment.c, complaint.c.status, _ACCOUNT.c.id,
+)).correlate(_ACCOUNT).scalar_subquery()
+_PROFILE_QUERY = select(
+    _ACCOUNT.c.id, _ACCOUNT.c.name, _ACCOUNT.c.state, _PROFILE.c.contact,
+    func.coalesce(_PROFILE.c.skills, "[]").label("skills"),
+    _PROFILE.c.responsibilities, _PROFILE.c.available,
+    _ACTIVE_COUNT.label("active_count"),
+).select_from(_ACCOUNT.outerjoin(
+    _PROFILE, _PROFILE.c.account_id == _ACCOUNT.c.id,
+)).where(_ACCOUNT.c.role == "staff").order_by(_ACCOUNT.c.name, _ACCOUNT.c.id)
 
 
 class StaffProfile(BaseModel):
@@ -98,9 +100,10 @@ class AssignmentView(BaseModel):
 async def _profiles(
     connection: AsyncConnection, staff_id: str | None = None,
 ) -> list[StaffProfile]:
-    rows = await connection.execute(_PROFILE_QUERY, {
-        "staff_id": staff_id, "active_statuses": ACTIVE_STATUSES,
-    })
+    query = _PROFILE_QUERY
+    if staff_id is not None:
+        query = query.where(_ACCOUNT.c.id == staff_id)
+    rows = await connection.execute(query)
     return [
         StaffProfile.model_validate({**row, "skills": json.loads(row["skills"])})
         for row in rows.mappings()
