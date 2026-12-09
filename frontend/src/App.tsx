@@ -7,6 +7,7 @@ import AccountAccess, { accessTitles } from './auth/AccountAccess';
 import type { AccessPath } from './auth/AccountAccess';
 import { createAdminApi, roleHome, roleLabels, useSession } from './auth/session';
 import type { Account, Role } from './auth/session';
+import Notifications, { notificationsRoute, useNotificationInbox } from './communication/Notifications';
 import ComplaintDetail from './complaints/ComplaintDetail';
 import ComplaintQueue from './complaints/ComplaintQueue';
 import Intake from './complaints/Intake';
@@ -64,7 +65,7 @@ function destination(path: string, role?: Role) {
   if (isAccessPath(path) && path !== '/sign-in') {
     return path;
   }
-  if (path === roleHome(role) || isComplaintPage(path, role)) {
+  if (path === roleHome(role) || path === notificationsRoute || isComplaintPage(path, role)) {
     return path;
   }
   if (role === 'admin' && (adminLinks.some(({ href }) => href === path) || isStaffProfileRoute(path)
@@ -159,9 +160,12 @@ export default function App() {
   const [showAccess, setShowAccess] = useState(false);
   const { state, signIn, signOut, retry, revoke } = useSession();
   const account = state.phase === 'signed-in' ? state.account : null;
+  const token = state.phase === 'signed-in' ? state.credential.token : null;
   const checking = state.phase === 'checking' || state.phase === 'unavailable';
   const path = checking ? route.pathname : destination(route.pathname, account?.role);
   const search = path === route.pathname ? route.search : '';
+  const notificationsPage = Boolean(account && path === notificationsRoute);
+  const inbox = useNotificationInbox(token, revoke, notificationsPage ? route : undefined);
 
   useEffect(() => {
     function handlePopState() {
@@ -218,6 +222,7 @@ export default function App() {
     title = accessTitles[path];
   } else if (account) {
     title = `${roleLabels[account.role]} workspace`;
+    if (notificationsPage) title = 'Notifications';
     if (path === '/admin/accounts') title = 'Accounts';
     if (path === configurationRoute) title = 'Categories & priorities';
     if (complaintPage) {
@@ -252,6 +257,9 @@ export default function App() {
   return (
     <Workspace title={title} activeHref={activeHref} focusKey={`${path}${search}`}
       groups={groups} onNavigate={navigate} announcement={complaintPage ? success : undefined}
+      notifications={account ? {
+        href: notificationsRoute, unread: inbox.unread,
+      } : undefined}
       roleLabel={account ? `${account.name} · ${roleLabels[account.role]}` : 'Public · Signed out'}
       actions={account || state.phase === 'unavailable' ? (
         <button className="button" type="button" onClick={() => {
@@ -291,7 +299,8 @@ export default function App() {
         <ComplaintPage key={`complaints:${state.credential.token}`} path={path} account={state.account}
           token={state.credential.token} onRevoked={revoke} onSubmitted={openSubmitted} />
       )}
-      {state.phase === 'signed-in' && !isAccessPath(path) && !complaintPage && (
+      {notificationsPage && <Notifications key={token} inbox={inbox} onNavigate={navigate} />}
+      {state.phase === 'signed-in' && !isAccessPath(path) && !complaintPage && !notificationsPage && (
         state.account.role === 'admin' ? (
           <AdminPage key={state.credential.token} path={path} search={search}
             token={state.credential.token} onRevoked={revoke}

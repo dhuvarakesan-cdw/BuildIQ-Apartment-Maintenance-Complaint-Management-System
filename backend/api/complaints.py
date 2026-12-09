@@ -59,6 +59,8 @@ from .complaint_service import (
 from .dependencies import Db
 from .errors import Conflict, Forbidden, NotFound, error_responses
 from .identity_access import Bearer, Policy, admin_transaction, require_session
+from .notification_events import has_open_scheduled_event
+from .scheduled_complaints import RESPONSE_FLAG
 from .schemas import Command, Identifier, Name
 from .staff import AssignmentView, assignment_history
 from .workflow import (
@@ -201,6 +203,7 @@ class ComplaintView(BaseModel):
     assigned_staff_id: str | None = None
     assignment_declined: bool | None = None
     response_expired: bool | None = None
+    response_review_required: bool | None = None
     subject_id: str | None = None
     submitted_by: str | None = None
     attachments: list[AttachmentView] | None = None
@@ -227,11 +230,12 @@ class ComplaintDetail(ComplaintView):
 
 def _project(
     row: RowMapping, *, include_actor_ids: bool, now: int | None = None,
-    role: str | None = None,
+    role: str | None = None, response_review_required: bool | None = None,
 ) -> ComplaintView:
     fields = ComplaintView.model_fields.keys() - {
         "subject_id", "submitted_by", "attachments", "revision", "overdue",
         "assigned_staff_id", "assignment_declined", "response_expired",
+        "response_review_required",
     }
     data = {field: row[field] for field in fields}
     data["revision"] = row.get("revision", 0)
@@ -244,6 +248,7 @@ def _project(
             data["assignment_declined"] = row["declined_at"] is not None
         if role == "admin":
             expires = row["response_expires_at"]
+            data["response_review_required"] = response_review_required
             data["response_expired"] = (
                 row["status"] == "Resolved" and expires is not None
                 and now >= expires
@@ -466,12 +471,19 @@ async def list_complaints(
         query = scoped_complaints(actor).order_by(
             complaint.c.submitted_at.desc(), complaint.c.reference.desc(),
         )
+        admin = actor["role"] == "admin"
+        if admin:
+            query = query.add_columns(has_open_scheduled_event(
+                complaint.c.reference, RESPONSE_FLAG,
+            ).label("response_review_required"))
         if view is not None:
             query = filter_queue(query, actor["role"], view, now)
         rows = (await connection.execute(query)).mappings()
         return [
-            _project(row, include_actor_ids=actor["role"] == "admin",
-                     now=now, role=actor["role"])
+            _project(
+                row, include_actor_ids=admin, now=now, role=actor["role"],
+                response_review_required=row.get("response_review_required"),
+            )
             for row in rows
         ]
 
@@ -500,6 +512,11 @@ async def _detail(
 ) -> ComplaintDetail:
     reference = row["reference"]
     admin = actor["role"] == "admin"
+    review_required = None
+    if admin:
+        review_required = await connection.scalar(
+            has_open_scheduled_event(reference, RESPONSE_FLAG).select(),
+        )
     timeline = await connection.execute(text("""
         SELECT from_status, to_status, occurred_at,
             CASE WHEN :admin THEN actor_id END AS actor_id
@@ -507,8 +524,10 @@ async def _detail(
         ORDER BY rowid
     """), {"reference": reference, "admin": admin})
     return ComplaintDetail(
-        **_project(row, include_actor_ids=admin, now=now,
-                   role=actor["role"]).model_dump(exclude={"attachments"}),
+        **_project(
+            row, include_actor_ids=admin, now=now, role=actor["role"],
+            response_review_required=review_required,
+        ).model_dump(exclude={"attachments"}),
         history=[HistoryView.model_validate(event)
                  for event in timeline.mappings()],
         attachments=await list_attachments(
