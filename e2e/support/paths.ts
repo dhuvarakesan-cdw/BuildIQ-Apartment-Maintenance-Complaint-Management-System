@@ -10,3 +10,5 @@ export const workflowURL = 'http://127.0.0.1:4175';
 export const workflowApiURL = 'http://127.0.0.1:4185';
 export const alertsURL = 'http://127.0.0.1:4176';
 export const alertsApiURL = 'http://127.0.0.1:4186';
+export const dashboardURL = 'http://127.0.0.1:4177';
+export const dashboardApiURL = 'http://127.0.0.1:4187';
